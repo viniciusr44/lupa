@@ -99,6 +99,12 @@
     plane: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>',
     alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
     ok: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
+    ghost: '<path d="M9 10h.01"/><path d="M15 10h.01"/><path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z"/>',
+    bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+    trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
     stop: '<path d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"/><path d="M8 12h8"/>'
   };
   const ic = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -128,12 +134,12 @@
 
   /* ---------- estado ---------- */
   function freshState() {
-    return { v: 1, settings: { name: 'Paula', waterGoal: 2000, theme: 'system', sound: true, vibrate: true, planB: false }, plan: null, days: {}, weeks: {}, loads: {} };
+    return { v: 1, settings: { name: 'Paula', waterGoal: 2000, theme: 'system', sound: true, vibrate: true, planB: false, shapeEvery: 30, installHidden: false }, plan: null, days: {}, weeks: {}, loads: {}, shape: { sessions: [] } };
   }
   function normalize(s) {
     const f = freshState();
     if (!s || typeof s !== 'object') return f;
-    return { ...f, ...s, settings: { ...f.settings, ...(s.settings || {}) }, days: s.days || {}, weeks: s.weeks || {}, loads: s.loads || {} };
+    return { ...f, ...s, settings: { ...f.settings, ...(s.settings || {}) }, days: s.days || {}, weeks: s.weeks || {}, loads: s.loads || {}, shape: s.shape && Array.isArray(s.shape.sessions) ? s.shape : { sessions: [] } };
   }
   function readStore() {
     try { const raw = localStorage.getItem(STORE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
@@ -443,16 +449,17 @@
     return `<div class="topline">
         <img class="avatar" src="${MASCOT}" alt="Lupa" width="48" height="48">
         <div class="who"><p class="eyebrow">${esc(fullDate(s))}</p><h1>Oi, ${esc(S.settings.name || 'você')}</h1></div>
+        <button class="iconbtn bellbtn" data-act="open" data-sheet="notices" aria-label="Avisos: ${notices().length}">${ic('bell')}${notices().length ? `<span class="nbadge">${notices().length}</span>` : ''}</button>
         <button class="iconbtn" data-act="open" data-sheet="settings" aria-label="Ajustes">${ic('sliders')}</button>
       </div>
       <div class="minis">
-        <div class="mini" role="group" aria-label="Sequência: ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'} com check. ${weekActive} de 7 dias nesta semana"><span class="k">${ic('flame', 'xs')} Sequência</span><span class="v">${st} <small>${st === 1 ? 'dia seguido' : 'dias seguidos'}</small></span><span class="wkdots" aria-hidden="true">${[...Array(7)].map((_, i) => `<i class="${anyCheck(addDays(mondayOf(todayISO()), i)) ? 'on' : ''}"></i>`).join('')}</span></div>
+        <button class="mini" data-act="open" data-sheet="points" aria-label="${weekPoints(todayISO())} pontos na semana. Sequência de ${st} ${st === 1 ? 'dia' : 'dias'}. Toque para ver como pontuar"><span class="k">${ic('trophy', 'xs')} Pontos · ${st} ${st === 1 ? 'dia seguido' : 'dias seguidos'}</span><span class="v">${weekPoints(todayISO())} <small>na semana</small></span><span class="wkdots" aria-hidden="true">${[...Array(7)].map((_, i) => `<i class="${anyCheck(addDays(mondayOf(todayISO()), i)) ? 'on' : ''}"></i>`).join('')}</span></button>
         <button class="mini" data-act="water" data-ml="250" aria-label="Água: ${fmt(water)} de ${fmt(goal)} ml. Toque para somar 250 ml"><span class="k">${ic('drop', 'xs')} Água · toque +250</span><span class="v">${fmt(water)} <small>/ ${fmt(goal)} ml</small></span><span class="track"><i style="width:${pct(water, goal)}%"></i></span></button>
       </div>`;
   }
   function viewHoje() {
     const s = UI.date, st = dayStats(s), pd = planDay(s), ty = P().dayTypes[st.type], isToday = s === todayISO();
-    const parts = [weekStrip(), cycleBanner(s)];
+    const parts = [weekStrip(), cycleBanner(s), installCard()];
     const eyebrow = `${isToday ? 'Hoje' : dayName(s)} · Dia ${st.type}`;
     if (st.ex.length) {
       const p = pct(st.exDone, st.ex.length);
@@ -476,6 +483,7 @@
         <div class="foot"><span class="small">${r ? (st.runDone ? 'Corrida feita. Boa!' : esc(r.pace)) : esc(ty.desc)}</span>${r ? `<button class="btn light sm" data-act="tab" data-tab="corrida">${ic('play', 'xs')} Abrir corrida</button>` : ''}</div>
       </section>`);
     }
+    if (isToday) parts.push(shapeDueCard());
     const next = st.meals.find(m => !(day(s).checks || {})[mealKey(st.type, m.id)]);
     parts.push(`<article class="card stack" aria-label="Dieta do dia">
       <div class="rowx">${ring(st.eaten.kcal, ty.kcal, `${st.eaten.kcal} de ${ty.kcal} kcal`)}<div class="grow"><p class="eyebrow muted">Dieta · Dia ${st.type}</p><p class="bigline"><b class="num">${fmt(st.eaten.kcal)}</b> de ${fmt(ty.kcal)} kcal</p><p class="small muted">${st.mDone} de ${st.meals.length} refeições</p></div></div>
@@ -869,7 +877,7 @@
     const peaks = dates.map(d => painMax(day(d).shin)).filter(x => x !== null);
     const wk = S.weeks[weekKey(w)] || {};
     const avg = avgWeight(dates);
-    const parts = [];
+    const parts = [shapeBlock(), pointsCard(w)];
     parts.push(`<div class="tiles">
       <div class="tile"><b>${trainFull}/${trainDays.length}</b><span>dias de treino completos</span></div>
       <div class="tile"><b>${dietFull}/7</b><span>dias de dieta completos</span></div>
@@ -910,6 +918,447 @@
     return parts.join('');
   }
 
+  /* ---------- PONTOS: cada coisa finalizada soma ---------- */
+  const POINTS = { workout: 10, run: 10, noimpact: 5, diet: 5, water: 2, shape: 20 };
+  const POINT_RULES = [
+    ['Treino finalizado (todos os exercícios do dia)', POINTS.workout],
+    ['Corrida feita', POINTS.run],
+    ['Atividade sem impacto (plano B)', POINTS.noimpact],
+    ['Dieta do dia completa', POINTS.diet],
+    ['Água na meta', POINTS.water],
+    ['Check shape do mês (as 3 fotos)', POINTS.shape]
+  ];
+  function dayPoints(s) {
+    const st = dayStats(s), items = [];
+    if (st.ex.length && st.exDone === st.ex.length) items.push(['Treino finalizado', POINTS.workout]);
+    if (st.run && st.runDone && st.run.kind !== 'pause') items.push(st.run.kind === 'noimpact' ? ['Atividade sem impacto', POINTS.noimpact] : ['Corrida feita', POINTS.run]);
+    if (st.meals.length && st.mDone === st.meals.length) items.push(['Dieta completa', POINTS.diet]);
+    if (S.settings.waterGoal > 0 && waterTotal(s) >= S.settings.waterGoal) items.push(['Água na meta', POINTS.water]);
+    const sess = shapeData().sessions.find(x => x.date === s);
+    if (sess && POSES.every(p => sess.photos && sess.photos[p.id])) items.push(['Check shape', POINTS.shape]);
+    return { total: items.reduce((a, x) => a + x[1], 0), items };
+  }
+  const weekPoints = s => [...Array(7)].map((_, i) => addDays(mondayOf(s), i)).reduce((a, d) => a + dayPoints(d).total, 0);
+  function pointsSnapshot() { const p = dayPoints(UI.date); return { date: UI.date, total: p.total, labels: p.items.map(x => x[0]) }; }
+  function celebrate(before) {
+    if (!before || before.date !== UI.date) return;
+    const now = dayPoints(UI.date);
+    if (now.total <= before.total) return;
+    const fresh = now.items.filter(x => !before.labels.includes(x[0])).map(x => x[0].toLowerCase());
+    toast(`+${now.total - before.total} pontos · ${fresh.join(' e ') || 'boa!'}`);
+    buzz([60, 40, 60]);
+    announce(`Mais ${now.total - before.total} pontos`);
+  }
+
+  /* ---------- CHECK SHAPE: fotos de antes e depois ---------- */
+  const POSES = [
+    { id: 'frente', label: 'Frente', tip: 'De frente para a câmera, braços soltos ao lado do corpo.' },
+    { id: 'lado', label: 'Lado', tip: 'De perfil, com o lado direito virado para a câmera e os braços soltos.' },
+    { id: 'costas', label: 'Costas', tip: 'De costas para a câmera, braços soltos ao lado do corpo.' }
+  ];
+  const SHAPE_TIPS = ['Mesmo lugar e mesma luz todo mês.', 'De manhã, antes de comer.', 'Roupa de treino justa.', 'Celular na altura do umbigo, a uns 2 metros, com o corpo inteiro na tela.'];
+  function shapeData() { if (!S.shape || !Array.isArray(S.shape.sessions)) S.shape = { sessions: [] }; return S.shape; }
+  const shapeSessions = () => shapeData().sessions.filter(s => s && s.photos && Object.keys(s.photos).length).sort((a, b) => a.date.localeCompare(b.date));
+  const shapeToday = () => shapeData().sessions.find(s => s.date === todayISO());
+  const sendLabel = () => 'Salvar ou compartilhar';
+  const privacyNote = () => 'As fotos ficam guardadas só neste celular e não vão para nenhum servidor. Para ter uma cópia na galeria, toque em Salvar ou compartilhar.';
+  const shapeEvery = () => Number(S.settings.shapeEvery) || 30;
+  function shapeStatus() {
+    const ss = shapeSessions(), every = shapeEvery();
+    if (!ss.length) return { first: true, due: true, every };
+    const last = ss[ss.length - 1].date, days = diffDays(last, todayISO());
+    return { first: false, due: days >= every, days, every, last, next: addDays(last, every), left: Math.max(0, every - days) };
+  }
+  const prevPhotoFor = (pose, before) => { const ss = shapeSessions().filter(s => s.date < before && s.photos[pose]); return ss.length ? ss[ss.length - 1].photos[pose] : null; };
+  function weightNear(date) {
+    for (let k = 0; k <= 3; k++) for (const d of [addDays(date, -k), addDays(date, k)]) { const v = num(day(d).weight); if (v > 0) return v; }
+    return null;
+  }
+  const cmpState = () => (UI.cmp = UI.cmp || { pose: 'frente', mode: 'slide', pos: 50, a: '', b: '' });
+
+  /* fotos no IndexedDB (localStorage é pequeno demais para imagem) */
+  const PHOTO_URLS = new Map();
+  let idbP = null;
+  function idb() {
+    if (!idbP) idbP = new Promise((res, rej) => {
+      try {
+        const r = indexedDB.open('lupa-fotos', 1);
+        r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('fotos')) r.result.createObjectStore('fotos', { keyPath: 'id' }); };
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      } catch (e) { rej(e); }
+    });
+    return idbP;
+  }
+  async function idbDo(mode, fn) {
+    const db = await idb();
+    return new Promise((res, rej) => {
+      const t = db.transaction('fotos', mode), req = fn(t.objectStore('fotos'));
+      t.oncomplete = () => res(req ? req.result : undefined);
+      t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+    });
+  }
+  const photoPut = rec => idbDo('readwrite', st => st.put(rec));
+  const photoGet = id => idbDo('readonly', st => st.get(id));
+  const photoDel = id => idbDo('readwrite', st => st.delete(id));
+  async function photoURL(id) {
+    if (!id) return '';
+    if (PHOTO_URLS.has(id)) return PHOTO_URLS.get(id);
+    try { const rec = await photoGet(id); if (!rec || !rec.blob) return ''; const u = URL.createObjectURL(rec.blob); PHOTO_URLS.set(id, u); return u; } catch (e) { return ''; }
+  }
+  function hydratePhotos(root = document) {
+    root.querySelectorAll('img[data-photo]').forEach(async img => {
+      const id = img.dataset.photo;
+      if (!id || img.dataset.done === id) return;
+      const u = await photoURL(id);
+      if (!img.isConnected) return;
+      if (u) { img.src = u; img.dataset.done = id; } else { img.classList.add('missing'); img.alt = 'Foto não está neste aparelho'; }
+    });
+  }
+  async function wipePhotos() {
+    try { const db = await idbP; if (db) db.close(); } catch (e) { /* ok */ }
+    idbP = null;
+    try { indexedDB.deleteDatabase('lupa-fotos'); } catch (e) { /* ok */ }
+    PHOTO_URLS.forEach(u => URL.revokeObjectURL(u)); PHOTO_URLS.clear();
+  }
+
+  /* imagem: corta, reduz e vira JPEG */
+  function imgFromBlob(blob) { return new Promise((res, rej) => { const u = URL.createObjectURL(blob), img = new Image(); img.onload = () => res({ img, u }); img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('imagem')); }; img.src = u; }); }
+  function imgFromURL(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+  const toJpeg = (c, q = 0.86) => new Promise(res => c.toBlob(b => res(b), 'image/jpeg', q));
+  async function fitImage(src, sw, sh, crop34) {
+    let sx = 0, sy = 0, w = sw, h = sh;
+    if (crop34) { if (w / h > 0.75) { const nw = h * 0.75; sx = (w - nw) / 2; w = nw; } else { const nh = w / 0.75; sy = (h - nh) / 2; h = nh; } }
+    const k = Math.min(1, 1280 / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(src, sx, sy, w, h, 0, 0, c.width, c.height);
+    return { blob: await toJpeg(c), w: c.width, h: c.height };
+  }
+  function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+  /* a imagem que vai para o WhatsApp: antes e depois de cada pose */
+  async function buildCollage(a, b) {
+    const poses = POSES.filter(p => a.photos[p.id] && (!b || b.photos[p.id]));
+    if (!poses.length) throw new Error('sem fotos');
+    const pairs = !!b, W = 1080, pad = 40, gap = 20, head = 176, foot = 110;
+    const cols = pairs ? 2 : poses.length, rows = pairs ? poses.length : 1;
+    const cw = Math.floor((W - pad * 2 - (cols - 1) * gap) / cols), ch = Math.round(cw * 4 / 3);
+    const H = head + rows * (ch + 60) + foot;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#45131b'); bg.addColorStop(1, '#14070a');
+    g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    try { await document.fonts.ready; } catch (e) { /* ok */ }
+    try { const lg = await imgFromURL(MASCOT); g.save(); roundRect(g, W - pad - 92, 42, 92, 92, 24); g.clip(); g.drawImage(lg, W - pad - 92, 42, 92, 92); g.restore(); } catch (e) { /* sem logo */ }
+    g.fillStyle = '#fbeef0'; g.font = '700 58px "Space Grotesk", system-ui, sans-serif'; g.fillText('Check shape', pad, 94);
+    g.fillStyle = '#e2c6c9'; g.font = '500 30px "DM Sans", system-ui, sans-serif';
+    const who = S.settings.name ? `${S.settings.name} · ` : '';
+    g.fillText(pairs ? `${who}antes ${shortDate(a.date)} e depois ${shortDate(b.date)}` : `${who}${fullDate(a.date)}`, pad, 140);
+    const cells = [];
+    let y = head;
+    if (pairs) poses.forEach(p => { cells.push([p, a, 0, y, 'Antes']); cells.push([p, b, 1, y, 'Depois']); y += ch + 60; });
+    else poses.forEach((p, i) => cells.push([p, a, i, y, '']));
+    for (const [p, sess, col, yy, tag] of cells) {
+      const x = pad + col * (cw + gap);
+      g.fillStyle = '#0b0405'; roundRect(g, x, yy, cw, ch, 26); g.fill();
+      const rec = await photoGet(sess.photos[p.id]).catch(() => null);
+      if (rec && rec.blob) {
+        const { img, u } = await imgFromBlob(rec.blob);
+        const k = Math.min(cw / img.naturalWidth, ch / img.naturalHeight), dw = img.naturalWidth * k, dh = img.naturalHeight * k;
+        g.save(); roundRect(g, x, yy, cw, ch, 26); g.clip(); g.drawImage(img, x + (cw - dw) / 2, yy + (ch - dh) / 2, dw, dh); g.restore();
+        URL.revokeObjectURL(u);
+      }
+      g.fillStyle = '#fbeef0'; g.font = '600 28px "DM Sans", system-ui, sans-serif';
+      g.fillText(tag ? `${tag} · ${shortDate(sess.date)} · ${p.label}` : p.label, x + 4, yy + ch + 42);
+    }
+    const facts = [];
+    if (pairs) { facts.push(`${diffDays(a.date, b.date)} dias entre as fotos`); const wa = weightNear(a.date), wb = weightNear(b.date); if (wa && wb) facts.push(`peso ${fmt1(wa)} → ${fmt1(wb)} kg`); }
+    g.fillStyle = '#e2c6c9'; g.font = '500 30px "DM Sans", system-ui, sans-serif';
+    g.fillText(facts.join(' · ') || 'LUPA · treino, corrida e dieta', pad, H - 52);
+    return toJpeg(c, 0.88);
+  }
+  function sharePair() {
+    const ss = shapeSessions();
+    if (!ss.length) return [null, null];
+    if (ss.length === 1) return [ss[0], null];
+    const C = cmpState(), a = ss.find(s => s.date === C.a) || ss[0], b = ss.find(s => s.date === C.b) || ss[ss.length - 1];
+    return a.date === b.date ? [a, null] : [a, b];
+  }
+  const collageKey = (a, b) => [a && a.date, a && JSON.stringify(a.photos), b && b.date, b && JSON.stringify(b.photos), S.settings.name].join('|');
+  let collageJob = '';
+  function prepareCollageSoon(a, b) {
+    if (!a) return;
+    const key = collageKey(a, b);
+    if ((UI.collage && UI.collage.key === key) || collageJob === key) return;
+    collageJob = key;
+    setTimeout(() => buildCollage(a, b).then(blob => { if (collageJob === key) { UI.collage = { key, blob }; collageJob = ''; } }).catch(() => { collageJob = ''; }), 250);
+  }
+  async function shareShape() {
+    const [a, b] = sharePair();
+    if (!a) return;
+    const key = collageKey(a, b);
+    let blob = UI.collage && UI.collage.key === key ? UI.collage.blob : null;
+    if (!blob) { toast('Montando a imagem...'); try { blob = await buildCollage(a, b); UI.collage = { key, blob }; } catch (e) { toast('Não deu para montar a imagem.'); return; } }
+    const file = new File([blob], `check-shape-${(b || a).date}.jpg`, { type: 'image/jpeg' });
+    const text = b ? `Check shape: antes ${shortDate(a.date)} e depois ${shortDate(b.date)}` : `Check shape de ${shortDate(a.date)}`;
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    if (UI.shareUrl) URL.revokeObjectURL(UI.shareUrl);
+    UI.shareUrl = URL.createObjectURL(blob); UI.shareName = file.name;
+    openSheet('shareimg');
+  }
+  function icsReminder() {
+    const st = shapeStatus();
+    let start = st.next || addDays(todayISO(), shapeEvery());
+    if (Number(start.slice(8)) > 28) start = `${start.slice(0, 8)}28`;
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const url = `${location.href.split('#')[0]}#evolucao`;
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//LUPA//Check shape//PT-BR', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT', `UID:lupa-check-shape-${Date.now()}@lupa`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${start.replace(/-/g, '')}`, 'RRULE:FREQ=MONTHLY', 'SUMMARY:Check shape da LUPA', `DESCRIPTION:Hora das fotos novas de frente\\, lado e costas. Abra a LUPA: ${url}`, `URL:${url}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Check shape da LUPA', 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })); a.download = 'check-shape-lupa.ics';
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+    toast('Abra o arquivo e toque em Adicionar ao Calendário');
+  }
+
+  /* cartão de Hoje quando chega a hora das fotos */
+  function shapeDueCard() {
+    const st = shapeStatus();
+    if (!st.due) return '';
+    return `<article class="card shapecall" aria-label="Check shape">
+      <div class="rowx"><span class="icotile wine">${ic('camera')}</span><div class="grow"><p class="eyebrow muted">Check shape${st.first ? '' : ' do mês'}</p><h3>${st.first ? 'Comece o seu antes e depois' : `Faz ${st.days} dias das últimas fotos`}</h3><p class="small muted">${st.first ? 'Três fotos: frente, lado e costas. Daqui a um mês o app pede as novas e mostra a comparação.' : 'Hora das fotos novas para comparar com o antes.'} Vale ${POINTS.shape} pontos.</p></div></div>
+      <button class="btn primary block" data-act="shape-open">${ic('camera', 'sm')} Tirar as fotos agora</button>
+    </article>`;
+  }
+
+  /* bloco da aba Evolução: comparação de antes e depois */
+  function shapeBlock() {
+    const ss = shapeSessions(), st = shapeStatus(), C = cmpState();
+    const status = st.first ? 'sem fotos ainda' : st.due ? 'fotos novas pendentes' : `próximas em ${shortDate(st.next)}`;
+    const head = `<div class="between"><h2 class="h2s">Check shape</h2><span class="small muted">${status}</span></div>`;
+    if (!ss.length) {
+      return `<section class="card stack" aria-label="Check shape">${head}
+        <p class="small">Três fotos (frente, lado e costas) uma vez por mês. O app guarda, pede as novas a cada mês e mostra o antes e depois lado a lado.</p>
+        <button class="btn primary block" data-act="shape-open">${ic('camera', 'sm')} Fazer o primeiro check shape</button>
+        ${noteLine(privacyNote(), 'info')}</section>`;
+    }
+    const last = ss[ss.length - 1];
+    let body;
+    if (ss.length >= 2) {
+      if (!ss.some(s => s.date === C.a)) C.a = ss[0].date;
+      if (!ss.some(s => s.date === C.b) || C.b === C.a) C.b = (last.date !== C.a ? last : ss[ss.length - 2]).date;
+      const A = ss.find(s => s.date === C.a), B = ss.find(s => s.date === C.b);
+      const ok = p => !!(A.photos[p] && B.photos[p]);
+      if (!ok(C.pose)) { const f = POSES.find(p => ok(p.id)); if (f) C.pose = f.id; }
+      const opts = sel => ss.map(s => `<option value="${s.date}" ${s.date === sel ? 'selected' : ''}>${shortDate(s.date)}</option>`).join('');
+      const pa = A.photos[C.pose] || '', pb = B.photos[C.pose] || '';
+      const view = C.mode === 'side'
+        ? `<div class="cmp2"><figure><img data-photo="${pa}" alt="Antes, ${shortDate(A.date)}"><figcaption>Antes · ${shortDate(A.date)}</figcaption></figure><figure><img data-photo="${pb}" alt="Depois, ${shortDate(B.date)}"><figcaption>Depois · ${shortDate(B.date)}</figcaption></figure></div>`
+        : `<div class="cmp" data-cmp style="--pos:${C.pos}%"><img data-photo="${pb}" alt="Depois, ${shortDate(B.date)}"><div class="beforewrap"><img data-photo="${pa}" alt="Antes, ${shortDate(A.date)}"></div><span class="lbl l">Antes · ${shortDate(A.date)}</span><span class="lbl r">Depois · ${shortDate(B.date)}</span><span class="handle" aria-hidden="true"></span><input class="sr" id="cmp-range" type="range" min="0" max="100" value="${C.pos}" data-field="cmp.pos" data-norender aria-label="Comparação: mais do antes ou mais do depois"></div><p class="tiny muted center">Arraste para os lados para ver o antes e o depois.</p>`;
+      const wa = weightNear(A.date), wb = weightNear(B.date);
+      const facts = [`${diffDays(A.date, B.date)} dias entre as fotos`, wa && wb ? `peso ${fmt1(wa)} → ${fmt1(wb)} kg (${wb - wa > 0 ? '+' : ''}${fmt1(wb - wa)})` : ''].filter(Boolean);
+      body = `<div class="fields"><label class="field">Antes<select id="cmp-a" data-field="cmp.a">${opts(C.a)}</select></label><label class="field">Depois<select id="cmp-b" data-field="cmp.b">${opts(C.b)}</select></label></div>
+        <div class="seg" role="group" aria-label="Pose">${POSES.map(p => `<button data-act="cmp-pose" data-v="${p.id}" aria-pressed="${C.pose === p.id}" ${ok(p.id) ? '' : 'disabled'}>${p.label}</button>`).join('')}</div>
+        ${view}
+        <div class="between wrapgap"><span class="small muted">${esc(facts.join(' · '))}</span><div class="seg mini2" role="group" aria-label="Jeito de comparar"><button data-act="cmp-mode" data-v="slide" aria-pressed="${C.mode !== 'side'}">Deslizar</button><button data-act="cmp-mode" data-v="side" aria-pressed="${C.mode === 'side'}">Lado a lado</button></div></div>`;
+      prepareCollageSoon(A, B);
+    } else {
+      body = `<div class="trio">${POSES.map(p => `<figure><img data-photo="${last.photos[p.id] || ''}" alt="${p.label}, ${shortDate(last.date)}"><figcaption>${p.label}</figcaption></figure>`).join('')}</div>
+        <p class="small muted">Fotos do seu antes, em ${shortDate(last.date)}. ${st.due ? 'Já pode tirar as novas.' : `Em ${shortDate(st.next)} o app pede as novas e mostra a comparação.`}</p>`;
+      prepareCollageSoon(last, null);
+    }
+    const list = disc('shape-list', 'calendar', `Fotos guardadas (${ss.length})`, ss.slice().reverse().map(s => `<div class="sessrow"><span class="small"><b>${shortDate(s.date)}</b></span><span class="thumbs">${POSES.map(p => (s.photos[p.id] ? `<img data-photo="${s.photos[p.id]}" alt="${p.label}, ${shortDate(s.date)}">` : '<i></i>')).join('')}</span><button class="iconbtn" data-act="confirm" data-what="shape-del" data-date="${s.date}" aria-label="Apagar as fotos de ${shortDate(s.date)}">${ic('trash', 'sm')}</button></div>`).join(''));
+    return `<section class="card stack" aria-label="Check shape">${head}${body}
+      <button class="btn primary block" data-act="shape-share">${ic('share', 'sm')} ${esc(sendLabel())}</button>
+      <div class="fields"><button class="btn" data-act="shape-open">${ic('camera', 'sm')} ${st.due ? 'Fotos do mês' : 'Tirar fotos'}</button>${canDownload ? `<button class="btn" data-act="shape-ics">${ic('bell', 'sm')} Lembrete</button>` : '<span></span>'}</div>
+      ${list}
+      ${noteLine(privacyNote(), 'info')}</section>`;
+  }
+
+  /* tela cheia das fotos: câmera com a foto do mês passado clarinha por cima */
+  let SH = null;
+  function shapeOpen() {
+    const t = shapeToday();
+    SH = { step: 'intro', i: 0, stream: null, facing: 'environment', ghost: true, timer: 10, count: 0, countT: 0, shot: null, camError: '', busy: false };
+    if (t) { const k = POSES.findIndex(p => !t.photos[p.id]); SH.i = k < 0 ? 0 : k; }
+    document.documentElement.classList.add('locked');
+    renderShape();
+    const x = $('#shape-root .top .iconbtn'); if (x) x.focus();
+  }
+  function camStop() { if (SH && SH.stream) { SH.stream.getTracks().forEach(t => t.stop()); SH.stream = null; } }
+  async function camStart() {
+    if (!SH) return;
+    camStop();
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { SH.camError = 'Aqui a câmera não abre direto. Use o botão de escolher foto: ele também deixa tirar a foto na hora.'; renderShape(); return; }
+    SH.camError = ''; renderShape();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: SH.facing, width: { ideal: 1440 }, height: { ideal: 1920 } }, audio: false });
+      if (!SH || SH.step !== 'pose' || SH.shot) { stream.getTracks().forEach(t => t.stop()); return; }
+      SH.stream = stream;
+    } catch (e) { if (SH) SH.camError = 'Não deu para abrir a câmera. Libere o acesso à câmera para este site ou use o botão de escolher foto.'; }
+    renderShape();
+  }
+  function shapeClose() {
+    if (SH) { clearInterval(SH.countT); camStop(); if (SH.shot) URL.revokeObjectURL(SH.shot.url); }
+    SH = null;
+    if (!UI.sheet && !R) document.documentElement.classList.remove('locked');
+    renderShape(); render();
+  }
+  function updateCount() { const el = $('#shape-count'); if (el) el.textContent = SH && SH.count ? String(SH.count) : ''; }
+  function shoot() {
+    if (!SH || !SH.stream || SH.count) return;
+    unlockAudio();
+    if (!SH.timer) { capture(); return; }
+    SH.count = SH.timer; updateCount(); tone(660, 0.08);
+    SH.countT = setInterval(() => {
+      if (!SH) return;
+      SH.count--;
+      if (SH.count <= 0) { clearInterval(SH.countT); SH.count = 0; updateCount(); capture(); }
+      else { updateCount(); tone(SH.count <= 3 ? 880 : 660, 0.08); }
+    }, 1000);
+  }
+  async function capture() {
+    const v = $('#shape-video');
+    if (!SH || !v || !v.videoWidth) return;
+    tone(1320, 0.12); buzz([60]);
+    const r = await fitImage(v, v.videoWidth, v.videoHeight, true);
+    SH.shot = { ...r, url: URL.createObjectURL(r.blob) };
+    camStop(); renderShape();
+  }
+  async function shapeFromFile(file) {
+    if (!file || !SH) return;
+    try {
+      const { img, u } = await imgFromBlob(file);
+      const r = await fitImage(img, img.naturalWidth, img.naturalHeight, false);
+      URL.revokeObjectURL(u);
+      camStop();
+      if (SH.shot) URL.revokeObjectURL(SH.shot.url);
+      SH.step = 'pose'; SH.shot = { ...r, url: URL.createObjectURL(r.blob) };
+      renderShape();
+    } catch (e) { toast('Não deu para abrir essa foto. Tente outra.'); }
+  }
+  async function useShot() {
+    if (!SH || !SH.shot || SH.busy) return;
+    SH.busy = true;
+    const pose = POSES[SH.i].id, today = todayISO(), sd = shapeData();
+    let sess = sd.sessions.find(s => s.date === today);
+    const before = pointsSnapshot();
+    const id = `cs-${today}-${pose}-${Date.now()}`;
+    try {
+      await photoPut({ id, blob: SH.shot.blob, w: SH.shot.w, h: SH.shot.h, date: today, pose });
+      if (!sess) { sess = { id: `cs-${today}`, date: today, photos: {} }; sd.sessions.push(sess); }
+      const old = sess.photos[pose];
+      sess.photos[pose] = id;
+      save();
+      if (old && old !== id) { photoDel(old).catch(() => {}); const u = PHOTO_URLS.get(old); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(old); } }
+      PHOTO_URLS.set(id, SH.shot.url);
+      SH.shot = null; SH.busy = false; UI.collage = null;
+      const next = POSES.findIndex(p => !sess.photos[p.id]);
+      if (next >= 0) { SH.i = next; renderShape(); camStart(); }
+      else { SH.step = 'done'; renderShape(); const was = UI.date; UI.date = today; celebrate(before); UI.date = was; }
+    } catch (e) { SH.busy = false; renderShape(); toast('Não deu para guardar a foto neste navegador.'); }
+  }
+  function renderShape() {
+    const root = $('#shape-root');
+    if (!root) return;
+    if (!SH) { root.innerHTML = ''; return; }
+    const sess = shapeToday(), photos = (sess && sess.photos) || {}, pose = POSES[SH.i];
+    const top = sub => `<div class="top"><div><p class="eyebrow">Check shape</p><p class="tiny">${esc(sub)}</p></div><button class="iconbtn" data-act="shape-close" aria-label="Fechar">${ic('x')}</button></div>`;
+    const fileBtn = (cls, inner) => `<label class="${cls}">${inner}<input type="file" accept="image/*" data-shape-file hidden></label>`;
+    let html;
+    if (SH.step === 'intro') {
+      html = `${top(fullDate(todayISO()))}
+        <div class="mid scroll"><img class="avatar big" src="${MASCOT}" alt="" width="96" height="96"><h2 class="what sm">Seu antes e depois</h2>
+          <p class="detail">Três fotos: frente, lado e costas. A cada mês o app pede as novas e mostra a comparação.</p>
+          <ul class="tips">${SHAPE_TIPS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+          <p class="detail small">${esc(privacyNote())}</p></div>
+        <div class="bottom"><button class="btn main block" data-act="shape-go">${ic('camera', 'sm')} Abrir a câmera</button>${fileBtn('btn block', `${ic('image', 'sm')} Escolher ou tirar pelo celular`)}</div>`;
+    } else if (SH.step === 'pose') {
+      const ghostId = prevPhotoFor(pose.id, todayISO());
+      let frame;
+      if (SH.shot) frame = `<img class="shot" src="${SH.shot.url}" alt="Foto de ${pose.label.toLowerCase()} que você acabou de tirar">`;
+      else if (SH.stream) frame = `<video id="shape-video" playsinline muted autoplay></video>${SH.ghost && ghostId ? `<img class="ghost" data-photo="${ghostId}" alt="">` : ''}<div class="count" id="shape-count" aria-live="assertive"></div>`;
+      else frame = `<div class="camwait">${SH.camError ? `${ic('alert', 'sm')}<span>${esc(SH.camError)}</span>` : '<span>Abrindo a câmera...</span>'}</div>`;
+      const ctrls = SH.shot
+        ? `<div class="ctrls two"><button class="btn" data-act="shape-retake">${ic('reset', 'sm')} Tirar de novo</button><button class="btn main" data-act="shape-use" ${SH.busy ? 'disabled' : ''}>${ic('check', 'sm')} Usar esta foto</button></div>`
+        : `<div class="camrow">
+            <button class="iconbtn" data-act="shape-ghost" aria-pressed="${!!SH.ghost}" ${ghostId ? '' : 'disabled'} aria-label="${SH.ghost ? 'Esconder' : 'Mostrar'} a foto do mês passado por cima">${ic('ghost')}</button>
+            <button class="iconbtn" data-act="shape-timer" aria-label="Contagem antes da foto: ${SH.timer ? `${SH.timer} segundos` : 'sem contagem'}. Toque para trocar">${SH.timer ? `${SH.timer}s` : ic('timer')}</button>
+            <button class="shutter" data-act="shape-shoot" aria-label="Tirar a foto" ${SH.stream ? '' : 'disabled'}><span></span></button>
+            <button class="iconbtn" data-act="shape-flip" aria-label="Trocar entre câmera de trás e da frente">${ic('reset')}</button>
+            ${fileBtn('iconbtn', `${ic('image')}<span class="sr">Escolher da galeria</span>`)}
+          </div>`;
+      html = `${top(`Foto ${SH.i + 1} de 3`)}
+        <div class="posetabs" role="group" aria-label="Pose">${POSES.map((p, k) => `<button data-act="shape-pose" data-i="${k}" aria-pressed="${k === SH.i}">${photos[p.id] ? ic('check', 'xs') : ''}${p.label}</button>`).join('')}</div>
+        <div class="mid"><div class="frame">${frame}</div><p class="posetip"><b>${pose.label}.</b> ${esc(pose.tip)}${ghostId && SH.stream && SH.ghost ? ' A foto do mês passado aparece clarinha por cima para você repetir a posição.' : ''}</p></div>
+        <div class="bottom">${ctrls}</div>`;
+    } else {
+      const st = shapeStatus(), prev = shapeSessions().filter(s => s.date < todayISO()).pop();
+      html = `${top('Fotos guardadas')}
+        <div class="mid scroll"><h2 class="what sm">Pronto!</h2>
+          <div class="trio dark">${POSES.map(p => `<figure><img data-photo="${photos[p.id] || ''}" alt="${p.label}"><figcaption>${p.label}</figcaption></figure>`).join('')}</div>
+          <label class="field dark">Seu peso hoje, se quiser (kg)<input id="shape-weight" inputmode="decimal" data-field="weight" data-date="${todayISO()}" data-norender value="${esc(day(todayISO()).weight || '')}" placeholder="ex.: 60,2"></label>
+          <p class="detail small">${prev ? `A comparação com ${shortDate(prev.date)} está na aba Evolução.` : 'Essas são as fotos do seu antes.'} As próximas o app pede em ${shortDate(st.next || addDays(todayISO(), shapeEvery()))}.</p>
+          <p class="detail small">${esc(privacyNote())}</p></div>
+        <div class="bottom"><button class="btn main block" data-act="shape-share">${ic('share', 'sm')} ${esc(sendLabel())}</button>${canDownload ? `<button class="btn block" data-act="shape-ics">${ic('bell', 'sm')} Lembrete mensal no calendário</button>` : ''}<button class="btn block" data-act="shape-done">Ver na Evolução</button></div>`;
+      const [a, b] = sharePair(); prepareCollageSoon(a, b);
+    }
+    root.innerHTML = `<div class="shape" role="dialog" aria-modal="true" aria-label="Check shape">${html}</div>`;
+    const v = $('#shape-video');
+    if (v && SH.stream) { v.srcObject = SH.stream; const p = v.play(); if (p && p.catch) p.catch(() => {}); }
+    hydratePhotos(root);
+  }
+
+  /* comparação deslizante: arrastar com o dedo */
+  let cmpDrag = null;
+  function setCmpPos(p) {
+    const v = Math.max(0, Math.min(100, Math.round(p)));
+    cmpState().pos = v;
+    document.querySelectorAll('[data-cmp]').forEach(el => el.style.setProperty('--pos', `${v}%`));
+    const rg = $('#cmp-range'); if (rg && Number(rg.value) !== v) rg.value = v;
+  }
+  document.addEventListener('pointerdown', e => { const c = e.target.closest('[data-cmp]'); if (!c) return; cmpDrag = c; const r = c.getBoundingClientRect(); setCmpPos((e.clientX - r.left) / r.width * 100); });
+  document.addEventListener('pointermove', e => { if (!cmpDrag) return; const r = cmpDrag.getBoundingClientRect(); setCmpPos((e.clientX - r.left) / r.width * 100); });
+  ['pointerup', 'pointercancel'].forEach(t => document.addEventListener(t, () => { cmpDrag = null; }));
+
+  /* guardar de verdade: pede ao navegador para não apagar os dados */
+  const isInstalled = () => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } };
+  async function askPersist() {
+    try { if (navigator.storage && navigator.storage.persist && !(await navigator.storage.persisted())) UI.persisted = await navigator.storage.persist(); else UI.persisted = true; } catch (e) { UI.persisted = false; }
+  }
+  function installCard() {
+    if (!canDownload || isInstalled() || S.settings.installHidden) return '';
+    const mobile = /iphone|ipad|android/i.test(navigator.userAgent);
+    if (!mobile) return '';
+    return `<article class="card stack" aria-label="Instalar o app">
+      <div class="rowx"><span class="icotile wine">${ic('download')}</span><div class="grow"><h3>Instale na tela de início</h3><p class="small muted">Assim a LUPA abre como app e o celular não apaga seus registros. No iPhone: Compartilhar e depois "Adicionar à Tela de Início".</p></div></div>
+      <button class="btn ghost" data-act="install-hide">Já instalei</button></article>`;
+  }
+
+  function notices() {
+    const t = todayISO(), out = [], ds = dayStats(t), st = shapeStatus();
+    if (st.due) out.push({ icon: 'camera', title: st.first ? 'Comece o check shape' : 'Fotos do check shape do mês', text: st.first ? 'Três fotos para o seu antes e depois.' : `Faz ${st.days} dias das últimas fotos.`, attrs: 'data-act="shape-open"' });
+    if (ds.ex.length && ds.exDone < ds.ex.length) out.push({ icon: 'dumbbell', title: 'Treino de hoje', text: `${stripEmoji(planDay(t).focus)} · ${ds.exDone} de ${ds.ex.length} feitos`, attrs: 'data-act="tab" data-tab="treino"' });
+    if (ds.run && ds.run.kind !== 'pause' && !ds.runDone) out.push({ icon: 'footprints', title: `Corrida de hoje: ${ds.run.session}`, text: ds.run.kind ? 'Bike, elíptico ou caminhada rápida' : `${ds.run.total} min · ${fmt1(ds.run.km)} km`, attrs: 'data-act="tab" data-tab="corrida"' });
+    const y = addDays(t, -1);
+    if (runFor(y) && (day(y).checks || {}).run && typeof (day(y).shin || {}).painAfter !== 'number' && typeof (day(t).shin || {}).painBefore !== 'number') out.push({ icon: 'heart', title: 'Como está a canela hoje?', text: 'Registre a dor do dia seguinte à corrida de ontem.', attrs: `data-act="pick-date" data-date="${y}" data-goto="corrida"` });
+    const goal = S.settings.waterGoal, water = waterTotal(t);
+    if (goal && new Date().getHours() >= 15 && water < goal / 2) out.push({ icon: 'drop', title: 'Bora beber água', text: `${fmt(water)} de ${fmt(goal)} ml até agora.`, attrs: 'data-act="go-today"' });
+    const freeWeek = cycleWeekDates(weekOf(t)).reduce((a, d) => a + freeCount(day(d)), 0), maxFree = (P().tips || {}).freeMealsPerWeek ?? 2;
+    if (freeWeek > maxFree) out.push({ icon: 'utensils', title: 'Refeições livres da semana', text: `${freeWeek} de ${maxFree}. ${MSG.freeOver}`, attrs: 'data-act="tab" data-tab="dieta"' });
+    if (!inCycle(t) || weekRaw(t) === weeksTotal() - 1) out.push({ icon: 'calendar', title: inCycle(t) ? 'Última semana do ciclo' : 'O ciclo de 4 semanas acabou', text: 'Peça a planilha nova e carregue em Ajustes.', attrs: 'data-act="open" data-sheet="cycle"' });
+    return out;
+  }
+  function pointsCard(w) {
+    const per = cycleWeekDates(w).map(d => ({ d, p: dayPoints(d) })), total = per.reduce((a, x) => a + x.p.total, 0), counts = {};
+    per.forEach(x => x.p.items.forEach(([l, v]) => { counts[l] = (counts[l] || 0) + v; }));
+    return `<article class="card stack" aria-label="Pontos da semana"><div class="between"><h2 class="h2s">Pontos da semana</h2><span class="num bignum">${total}</span></div>
+      <div class="ptsbars" aria-hidden="true">${per.map(x => `<div><b>${x.p.total || ''}</b><span class="bar"><i style="height:${Math.min(100, Math.round(x.p.total / 27 * 100))}%"></i></span><small>${esc(planDay(x.d).short)}</small></div>`).join('')}</div>
+      ${Object.keys(counts).length ? `<p class="small muted">${Object.entries(counts).map(([l, v]) => `${esc(l)}: ${v}`).join(' · ')}</p>` : '<p class="small muted">Finalize um treino, uma corrida ou a dieta do dia e os pontos aparecem aqui.</p>'}
+      ${disc('pts-rules', 'info', 'Como pontuar', `<ul class="rules">${POINT_RULES.map(([l, v]) => `<li><span>${esc(l)}</span><b>${v}</b></li>`).join('')}</ul><p>Os pontos contam por dia e somam na semana. Desmarcar tira os pontos.</p>`)}
+    </article>`;
+  }
+
   /* ---------- gavetas ---------- */
   function sheetBody() {
     const k = UI.sheet && UI.sheet.kind, s = UI.date;
@@ -921,6 +1370,7 @@
         <div class="stack g6"><span class="field">Tema</span><div class="seg" role="group" aria-label="Tema">${THEMES.map(t => `<button data-act="theme" data-v="${t.id}" aria-pressed="${st.theme === t.id}">${t.label}</button>`).join('')}</div></div>
         <div class="toggles"><button class="tgl" role="switch" aria-checked="${!!st.sound}" data-act="setting" data-k="sound">Som nos avisos<span class="sw" aria-hidden="true"></span></button><button class="tgl" role="switch" aria-checked="${!!st.vibrate}" data-act="setting" data-k="vibrate">Vibrar nos avisos (Android)<span class="sw" aria-hidden="true"></span></button></div>
         <article class="card flat stack"><h3>Ciclo atual</h3><p class="small muted">${esc(P().name)} · ${weeksTotal()} semanas a partir de ${shortDate(P().start)}</p><button class="btn" data-act="open" data-sheet="cycle">${ic('upload', 'sm')} Carregar o próximo ciclo</button></article>
+        <article class="card flat stack"><h3>Seus dados</h3><p class="small muted">Tudo é salvo sozinho neste aparelho, a cada toque. Não precisa enviar nada.${isInstalled() ? ' O app está instalado na tela de início.' : ' Instale na tela de início para o celular não apagar os registros.'}</p></article>
         <article class="card flat stack"><h3>Backup</h3><p class="small muted">Seus registros ficam guardados neste aparelho. Copie um backup de vez em quando, principalmente antes de trocar de celular.</p><div class="chips"><button class="btn sm" data-act="backup-copy">${ic('copy', 'sm')} Copiar backup</button><button class="btn sm" data-act="open" data-sheet="restore">${ic('upload', 'sm')} Restaurar</button>${canDownload ? `<button class="btn sm" data-act="backup-file">${ic('download', 'sm')} Baixar arquivo</button>` : ''}</div></article>
         <article class="card flat stack"><h3>Usar como aplicativo</h3><p class="small muted">No iPhone, abra o link no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início". No Android, no menu do Chrome, toque em "Instalar app".</p></article>
         <button class="btn danger" data-act="confirm" data-what="wipe">${ic('trash', 'sm')} Apagar todos os registros</button>
@@ -947,6 +1397,21 @@
         <button class="btn primary" data-act="restore">Restaurar backup</button>
       </div>` };
     }
+    if (k === 'shareimg') {
+      return { title: 'Imagem do check shape', body: `<div class="stack"><img class="shareimg" src="${UI.shareUrl || ''}" alt="Antes e depois do check shape"><p class="small">Toque e segure a imagem para salvar no celular.</p>${canDownload ? `<button class="btn primary" data-act="shape-download">${ic('download', 'sm')} Baixar imagem</button>` : ''}</div>` };
+    }
+    if (k === 'notices') {
+      const list = notices();
+      return { title: 'Avisos de hoje', body: `<div class="stack g8">${list.length ? list.map(n => `<button class="card notice" ${n.attrs} data-closesheet>${ic(n.icon)}<span class="txt"><b>${esc(n.title)}</b><span class="small muted">${esc(n.text)}</span></span>${ic('right', 'sm')}</button>`).join('') : `<div class="empty"><img src="${MASCOT}" alt="" width="64" height="64"><h3>Tudo em dia</h3><p class="small muted">Quando tiver treino, corrida, fotos ou água pendentes, aparece aqui.</p></div>`}
+        <p class="tiny muted">Os avisos aparecem quando você abre o app.</p></div>` };
+    }
+    if (k === 'points') {
+      const today = dayPoints(todayISO());
+      return { title: 'Pontos', body: `<div class="stack"><div class="tiles"><div class="tile"><b>${weekPoints(todayISO())}</b><span>pontos nesta semana</span></div><div class="tile"><b>${today.total}</b><span>pontos hoje</span></div></div>
+        ${today.items.length ? `<p class="small">Hoje: ${today.items.map(([l, v]) => `${esc(l.toLowerCase())} (+${v})`).join(', ')}.</p>` : '<p class="small muted">Nada pontuado hoje ainda.</p>'}
+        <ul class="rules">${POINT_RULES.map(([l, v]) => `<li><span>${esc(l)}</span><b>+${v}</b></li>`).join('')}</ul>
+        <p class="tiny muted">Os pontos contam por dia e somam na semana. Desmarcar tira os pontos.</p></div>` };
+    }
     if (k === 'backup') {
       return { title: 'Seu backup', body: `<div class="stack"><p class="small">Não deu para copiar sozinho. Toque no texto, selecione tudo e copie. Guarde numa nota ou mande para você mesma.</p><textarea id="backup-text" class="input mono" rows="9" readonly>${esc(JSON.stringify(S))}</textarea></div>` };
     }
@@ -954,8 +1419,9 @@
       const what = UI.sheet.what;
       const cfg = {
         'reset-day': ['Desmarcar o dia?', `Os checks de ${dayName(s).toLowerCase()} (${shortDate(s)}) voltam a ficar em branco. Água, anotações, cargas e a canela continuam.`, 'Desmarcar'],
-        wipe: ['Apagar tudo?', 'Todos os registros deste aparelho somem: checks, água, cargas, peso, canela e anotações. Não dá para desfazer. Se quiser, copie um backup antes.', 'Apagar tudo'],
+        wipe: ['Apagar tudo?', 'Todos os registros deste aparelho somem: checks, água, cargas, peso, canela, anotações e as fotos do check shape. Não dá para desfazer. Se quiser, copie um backup antes.', 'Apagar tudo'],
         'cycle-reset': ['Voltar ao ciclo original?', 'O app volta a usar o ciclo de 23/11 a 20/12. Os registros continuam guardados.', 'Voltar'],
+        'shape-del': [`Apagar as fotos de ${UI.sheet.date ? shortDate(UI.sheet.date) : ''}?`, 'As três fotos desse dia somem deste celular. Não dá para desfazer.', 'Apagar'],
         'water-reset': ['Zerar a água de hoje?', 'Só o registro de água deste dia é apagado.', 'Zerar']
       }[what] || ['Confirmar?', '', 'Confirmar'];
       return { title: cfg[0], body: `<div class="stack"><p class="small">${esc(cfg[1])}</p><div class="fields"><button class="btn" data-act="close-sheet">Cancelar</button><button class="btn ${what === 'wipe' ? 'danger' : 'primary'}" data-act="do-confirm" data-what="${what}">${esc(cfg[2])}</button></div></div>` };
@@ -1031,8 +1497,9 @@
     band.scrollLeft = 0;
     $('#view').innerHTML = `<div class="wrap stack">${VIEWS[UI.tab]()}</div>`;
     renderDock();
-    $('#tabs').innerHTML = `<div class="in">${TABS.map(t => `<button class="tab" data-act="tab" data-tab="${t.id}" ${UI.tab === t.id ? 'aria-current="page"' : ''}><span class="pill">${ic(t.icon)}</span>${t.label}</button>`).join('')}</div>`;
+    $('#tabs').innerHTML = `<div class="in">${TABS.map(t => `<button class="tab" data-act="tab" data-tab="${t.id}" ${UI.tab === t.id ? 'aria-current="page"' : ''}><span class="pill">${ic(t.icon)}${t.id === 'evolucao' && shapeStatus().due && !shapeStatus().first ? '<span class="badge"></span>' : ''}</span>${t.label}${t.id === 'evolucao' && shapeStatus().due && !shapeStatus().first ? '<span class="sr"> (fotos do check shape pendentes)</span>' : ''}</button>`).join('')}</div>`;
     renderSheet();
+    hydratePhotos();
     if (fk) { const el = document.querySelector(fk); if (el && el !== document.activeElement) { try { el.focus({ preventScroll: true }); } catch (e) { /* ok */ } } }
   }
   function setTab(tab, opts = {}) {
@@ -1181,11 +1648,29 @@ ${model}`;
       closeRun(); toast('Corrida guiada encerrada');
     },
     'run-close': () => { if (R && !R.done && !R.confirmEnd) { ACTIONS['run-end'](); return; } closeRun(); },
-    confirm: el => openSheet('confirm', { what: el.dataset.what }),
+    confirm: el => openSheet('confirm', { what: el.dataset.what, date: el.dataset.date }),
+    'shape-open': () => shapeOpen(),
+    'shape-go': () => { if (!SH) return; SH.step = 'pose'; renderShape(); camStart(); },
+    'shape-pose': el => { if (!SH) return; SH.i = Number(el.dataset.i); if (SH.shot) { URL.revokeObjectURL(SH.shot.url); SH.shot = null; } renderShape(); if (!SH.stream) camStart(); },
+    'shape-ghost': () => { if (SH) { SH.ghost = !SH.ghost; renderShape(); } },
+    'shape-timer': () => { if (SH) { SH.timer = SH.timer === 10 ? 5 : SH.timer === 5 ? 0 : 10; renderShape(); } },
+    'shape-shoot': () => shoot(),
+    'shape-flip': () => { if (SH) { SH.facing = SH.facing === 'environment' ? 'user' : 'environment'; camStart(); } },
+    'shape-retake': () => { if (!SH) return; if (SH.shot) URL.revokeObjectURL(SH.shot.url); SH.shot = null; renderShape(); camStart(); },
+    'shape-use': () => useShot(),
+    'shape-close': () => shapeClose(),
+    'shape-done': () => { shapeClose(); setTab('evolucao'); },
+    'shape-share': () => shareShape(),
+    'shape-ics': () => icsReminder(),
+    'shape-download': () => { if (!UI.shareUrl) return; const a = document.createElement('a'); a.href = UI.shareUrl; a.download = UI.shareName || 'check-shape.jpg'; document.body.appendChild(a); a.click(); a.remove(); },
+    'cmp-pose': el => { cmpState().pose = el.dataset.v; render(); },
+    'cmp-mode': el => { cmpState().mode = el.dataset.v; render(); },
+    'install-hide': () => { S.settings.installHidden = true; save(); render(); },
     'do-confirm': el => {
       const what = el.dataset.what;
       if (what === 'reset-day') { const r = dayW(UI.date); r.checks = {}; r.sets = {}; save(); UI.openEx = null; toast('Checks do dia desmarcados'); }
-      if (what === 'wipe') { const keep = { ...S.settings }; S = freshState(); S.settings = keep; S.plan = null; writeNow(); UI.date = todayISO(); toast('Registros apagados'); }
+      if (what === 'wipe') { const keep = { ...S.settings }; S = freshState(); S.settings = keep; S.plan = null; writeNow(); wipePhotos(); UI.collage = null; UI.date = todayISO(); toast('Registros apagados'); }
+      if (what === 'shape-del') { const sd = shapeData(), sess = sd.sessions.find(x => x.date === UI.sheet.date); if (sess) { Object.values(sess.photos || {}).forEach(id => { photoDel(id).catch(() => {}); const u = PHOTO_URLS.get(id); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(id); } }); sd.sessions = sd.sessions.filter(x => x !== sess); save(); UI.collage = null; toast('Fotos apagadas'); } }
       if (what === 'cycle-reset') { S.plan = null; save(); toast('Ciclo original de volta'); }
       if (what === 'water-reset') { dayW(UI.date).water = []; save(); }
       closeSheet();
@@ -1233,6 +1718,8 @@ ${model}`;
     else if (f.startsWith('free.')) { const r = dayW(s); const k = f.slice(5); r.free = { freeMeal: 0, portions: 0, mealType: '', alcohol: 0, doses: 0, drinkType: '', ...(r.free || {}), [k]: ['portions', 'doses'].includes(k) ? Math.max(0, Number(v) || 0) : v }; }
     else if (f === 'set.name') { S.settings.name = v.trim(); }
     else if (f === 'set.waterGoal') { S.settings.waterGoal = Math.max(0, Math.round(Number(v) || 0)); }
+    else if (f === 'cmp.pos') { setCmpPos(Number(v)); return; }
+    else if (f === 'cmp.a' || f === 'cmp.b') { cmpState()[f.slice(4)] = v; UI.collage = null; return; }
     else if (f.startsWith('draft.')) { UI.draft[f.slice(6)] = v; return; }
     save();
   }
@@ -1242,11 +1729,17 @@ ${model}`;
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const fn = ACTIONS[el.dataset.act];
-    if (fn) { e.preventDefault(); fn(el, e); }
+    if (fn) {
+      e.preventDefault();
+      if ('closesheet' in el.dataset && UI.sheet) { UI.sheet = null; renderSheet(); }
+      const before = pointsSnapshot(), out = fn(el, e);
+      if (out && typeof out.then === 'function') out.then(() => celebrate(before)); else celebrate(before);
+    }
   });
   document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.field) setField(e.target); });
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.matches && el.matches('[data-shape-file]')) { const f = el.files && el.files[0]; el.value = ''; shapeFromFile(f); return; }
     if (!el.dataset || !el.dataset.field) return;
     setField(el);
     if (!('norender' in el.dataset)) render();
@@ -1255,12 +1748,14 @@ ${model}`;
   document.addEventListener('toggle', e => { const d = e.target; if (d.dataset && d.dataset.disc) UI.disc[d.dataset.disc] = d.open; }, true);
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (SH) { shapeClose(); return; }
     if (UI.sheet) { closeSheet(); return; }
     if (R && R.done) closeRun();
   });
   window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) setTab(t); });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') { if (SH && SH.stream) camStop(); return; }
+    if (SH && SH.step === 'pose' && !SH.shot && !SH.stream) camStart();
     if (R && !R.done) keepAwake(true);
     const t = todayISO();
     if (UI.lastToday && UI.lastToday !== t && UI.date === UI.lastToday) { UI.date = t; render(); }
@@ -1273,6 +1768,7 @@ ${model}`;
 
   /* ---------- início ---------- */
   applyTheme();
+  askPersist();
   UI.lastToday = todayISO();
   const startTab = location.hash.slice(1);
   UI.tab = VIEWS[startTab] ? startTab : 'hoje';
