@@ -716,3 +716,27 @@ img.missing { opacity: .35; }
 .shape .field.dark input { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: #fff; }
 .trio.dark figcaption { color: #e2c6c9; }
 label.iconbtn, label.btn { cursor: pointer; }
+
+/* ---------- grupo, servidor e treinador ---------- */
+.tabs .in { grid-template-columns: repeat(6, 1fr); }
+.tab .pill { width: 46px; }
+.codebox { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 12px; border-radius: var(--r-md); background: var(--surface-2); }
+.codebox .tiny { grid-column: 1 / -1; }
+.codebox b { font-size: 18px; letter-spacing: .06em; color: var(--ink); overflow-wrap: anywhere; }
+.codepill { font-size: 17px; font-weight: 700; letter-spacing: .12em; padding: 4px 12px; border-radius: 99px; background: var(--wine-tint); color: var(--wine-ink); }
+.rank { list-style: none; margin: 0; padding: 0; display: grid; }
+.rank li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 12px; padding: 12px 6px; border-top: 1px solid var(--line); }
+.rank li:first-child { border-top: 0; }
+.rank li.me { background: var(--wine-tint); border-radius: 12px; border-top-color: transparent; }
+.rank li.me + li { border-top-color: transparent; }
+.rank .pos { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-display); font-weight: 700; background: var(--surface-2); color: var(--ink); }
+.rank .pos.p1 { background: oklch(84% .15 85); color: oklch(30% .08 70); }
+.rank .pos.p2 { background: oklch(87% .02 250); color: oklch(30% .02 250); }
+.rank .pos.p3 { background: oklch(76% .09 55); color: oklch(28% .06 50); }
+.rank .who2 { display: grid; gap: 2px; min-width: 0; }
+.rank .pts { font-size: 22px; font-weight: 700; color: var(--ink); }
+.rank .pts small { font-size: 12px; font-weight: 500; color: var(--ink-soft); margin-left: 3px; }
+.shape .consent { font-size: 15px; line-height: 1.45; color: #fbeef0; background: rgba(255, 255, 255, .08); padding: 12px 14px; border-radius: 14px; text-align: left; }
+.evalcard { border-left: 4px solid var(--wine); }
+.center-img { justify-self: center; }
+.rowx .input.grow { flex: 1; min-width: 0; }

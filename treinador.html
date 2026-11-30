@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LUPA · Treinador</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#5c1620">
+  <link rel="icon" type="image/png" href="icons/favicon.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Space+Grotesk:wght@500;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    :root { --tabs-h: 0px; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .sheet { padding-bottom: 48px; }
+    .athlete { width: 100%; display: grid; grid-template-columns: 44px 1fr 18px; gap: 12px; align-items: center; text-align: left; color: var(--ink); }
+    .athlete .icotile { font-family: var(--font-display); font-weight: 700; font-size: 18px; }
+    .athlete .txt { display: grid; gap: 2px; min-width: 0; }
+    @media (min-width: 900px) { .wrap { max-width: 760px; } }
+  </style>
+</head>
+<body>
+  <header id="band" class="band"></header>
+  <main id="view" class="sheet"></main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script>window.LUPA_NUVEM = { url: 'https://uxclnluclqzdnnfjeewn.supabase.co', key: 'sb_publishable_DnC0sCQ3NBHPILh_YlMm-A_wzFkGl-m', accountKey: 'lupa-treinador-v1' };</script>
+  <script src="nuvem.js"></script>
+  <script src="treinador.js"></script>
+</body>
+</html>

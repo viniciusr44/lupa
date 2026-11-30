@@ -1,6 +1,6 @@
 /* LUPA · funciona sem internet depois da primeira visita. Mude VERSAO a cada atualização do app. */
-const VERSAO = 'lupa-v2';
-const ARQUIVOS = ['./', 'index.html', 'styles.css', 'plano.js', 'app.js', 'lupa-256.jpg', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
+const VERSAO = 'lupa-v3';
+const ARQUIVOS = ['./', 'index.html', 'styles.css', 'plano.js', 'app.js', 'lupa-256.jpg', 'manifest.webmanifest', 'nuvem.js', 'treinador.html', 'treinador.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

@@ -26,7 +26,8 @@
     { id: 'treino', label: 'Treino', icon: 'dumbbell' },
     { id: 'dieta', label: 'Dieta', icon: 'utensils' },
     { id: 'corrida', label: 'Corrida', icon: 'footprints' },
-    { id: 'evolucao', label: 'Evolução', icon: 'trend' }
+    { id: 'evolucao', label: 'Evolução', icon: 'trend' },
+    { id: 'grupo', label: 'Grupo', icon: 'trophy' }
   ];
   const WHAT = { walk: 'Caminhe', run: 'Corra leve', mod: 'Moderado' };
 
@@ -134,7 +135,7 @@
 
   /* ---------- estado ---------- */
   function freshState() {
-    return { v: 1, settings: { name: 'Paula', waterGoal: 2000, theme: 'system', sound: true, vibrate: true, planB: false, shapeEvery: 30, installHidden: false }, plan: null, days: {}, weeks: {}, loads: {}, shape: { sessions: [] } };
+    return { v: 1, settings: { name: '', waterGoal: 2000, theme: 'system', sound: true, vibrate: true, planB: false, shapeEvery: 30, installHidden: false }, plan: null, days: {}, weeks: {}, loads: {}, shape: { sessions: [] } };
   }
   function normalize(s) {
     const f = freshState();
@@ -145,11 +146,12 @@
     try { const raw = localStorage.getItem(STORE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
   }
   let S = normalize(readStore());
+  const hadStore = (() => { try { return !!localStorage.getItem(STORE_KEY); } catch (e) { return false; } })();
   let saveTimer = 0;
   function writeNow() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* sem armazenamento: o app segue funcionando nesta visita */ } }
-  function save() { clearTimeout(saveTimer); saveTimer = setTimeout(writeNow, 120); }
+  function save() { S.savedAt = Date.now(); clearTimeout(saveTimer); saveTimer = setTimeout(writeNow, 120); cloudSchedule(); }
   window.addEventListener('pagehide', writeNow);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') writeNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { writeNow(); cloudPush(true); } });
 
   const P = () => S.plan || DEFAULT_PLAN;
   const day = s => S.days[s] || {};
@@ -939,9 +941,9 @@
     return { total: items.reduce((a, x) => a + x[1], 0), items };
   }
   const weekPoints = s => [...Array(7)].map((_, i) => addDays(mondayOf(s), i)).reduce((a, d) => a + dayPoints(d).total, 0);
-  function pointsSnapshot() { const p = dayPoints(UI.date); return { date: UI.date, total: p.total, labels: p.items.map(x => x[0]) }; }
+  function pointsSnapshot() { const p = dayPoints(UI.date); return { s: S, date: UI.date, total: p.total, labels: p.items.map(x => x[0]) }; }
   function celebrate(before) {
-    if (!before || before.date !== UI.date) return;
+    if (!before || before.date !== UI.date || before.s !== S) return;
     const now = dayPoints(UI.date);
     if (now.total <= before.total) return;
     const fresh = now.items.filter(x => !before.labels.includes(x[0])).map(x => x[0].toLowerCase());
@@ -961,7 +963,7 @@
   const shapeSessions = () => shapeData().sessions.filter(s => s && s.photos && Object.keys(s.photos).length).sort((a, b) => a.date.localeCompare(b.date));
   const shapeToday = () => shapeData().sessions.find(s => s.date === todayISO());
   const sendLabel = () => 'Salvar ou compartilhar';
-  const privacyNote = () => 'As fotos ficam guardadas só neste celular e não vão para nenhum servidor. Para ter uma cópia na galeria, toque em Salvar ou compartilhar.';
+  const privacyNote = () => (window.LupaNuvem && shapeData().consent ? 'Suas fotos do check shape ficam salvas no servidor da LUPA, para você não perder nada. Você e o seu treinador têm acesso a elas.' : window.LupaNuvem && shapeData().consent === false ? 'As fotos ficam só neste celular. Para salvar no servidor, ligue em Ajustes.' : 'As fotos ficam guardadas só neste celular e não vão para nenhum servidor. Para ter uma cópia na galeria, toque em Salvar ou compartilhar.');
   const shapeEvery = () => Number(S.settings.shapeEvery) || 30;
   function shapeStatus() {
     const ss = shapeSessions(), every = shapeEvery();
@@ -1004,7 +1006,11 @@
   async function photoURL(id) {
     if (!id) return '';
     if (PHOTO_URLS.has(id)) return PHOTO_URLS.get(id);
-    try { const rec = await photoGet(id); if (!rec || !rec.blob) return ''; const u = URL.createObjectURL(rec.blob); PHOTO_URLS.set(id, u); return u; } catch (e) { return ''; }
+    let blob = null;
+    try { const rec = await photoGet(id); blob = rec && rec.blob; } catch (e) { blob = null; }
+    if (!blob) blob = await cloudPhoto(id);
+    if (!blob) return '';
+    const u = URL.createObjectURL(blob); PHOTO_URLS.set(id, u); return u;
   }
   function hydratePhotos(root = document) {
     root.querySelectorAll('img[data-photo]').forEach(async img => {
@@ -1160,6 +1166,7 @@
       body = `<div class="fields"><label class="field">Antes<select id="cmp-a" data-field="cmp.a">${opts(C.a)}</select></label><label class="field">Depois<select id="cmp-b" data-field="cmp.b">${opts(C.b)}</select></label></div>
         <div class="seg" role="group" aria-label="Pose">${POSES.map(p => `<button data-act="cmp-pose" data-v="${p.id}" aria-pressed="${C.pose === p.id}" ${ok(p.id) ? '' : 'disabled'}>${p.label}</button>`).join('')}</div>
         ${view}
+        ${evalCard(B.date)}
         <div class="between wrapgap"><span class="small muted">${esc(facts.join(' · '))}</span><div class="seg mini2" role="group" aria-label="Jeito de comparar"><button data-act="cmp-mode" data-v="slide" aria-pressed="${C.mode !== 'side'}">Deslizar</button><button data-act="cmp-mode" data-v="side" aria-pressed="${C.mode === 'side'}">Lado a lado</button></div></div>`;
       prepareCollageSoon(A, B);
     } else {
@@ -1250,9 +1257,10 @@
       const old = sess.photos[pose];
       sess.photos[pose] = id;
       save();
-      if (old && old !== id) { photoDel(old).catch(() => {}); const u = PHOTO_URLS.get(old); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(old); } }
+      if (old && old !== id) { photoDel(old).catch(() => {}); cloudForgetPhotos([old]); const u = PHOTO_URLS.get(old); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(old); } }
       PHOTO_URLS.set(id, SH.shot.url);
       SH.shot = null; SH.busy = false; UI.collage = null;
+      syncPhotos();
       const next = POSES.findIndex(p => !sess.photos[p.id]);
       if (next >= 0) { SH.i = next; renderShape(); camStart(); }
       else { SH.step = 'done'; renderShape(); const was = UI.date; UI.date = today; celebrate(before); UI.date = was; }
@@ -1272,7 +1280,7 @@
           <p class="detail">Três fotos: frente, lado e costas. A cada mês o app pede as novas e mostra a comparação.</p>
           <ul class="tips">${SHAPE_TIPS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
           <p class="detail small">${esc(privacyNote())}</p></div>
-        <div class="bottom"><button class="btn main block" data-act="shape-go">${ic('camera', 'sm')} Abrir a câmera</button>${fileBtn('btn block', `${ic('image', 'sm')} Escolher ou tirar pelo celular`)}</div>`;
+        <div class="bottom">${window.LupaNuvem && shapeData().consent === undefined ? `<p class="consent">${esc(CONSENT_TEXT)}</p><div class="ctrls two"><button class="btn" data-act="consent-no">Agora não</button><button class="btn main" data-act="consent-yes">Aceito</button></div>` : `<button class="btn main block" data-act="shape-go">${ic('camera', 'sm')} Abrir a câmera</button>${fileBtn('btn block', `${ic('image', 'sm')} Escolher ou tirar pelo celular`)}`}</div>`;
     } else if (SH.step === 'pose') {
       const ghostId = prevPhotoFor(pose.id, todayISO());
       let frame;
@@ -1359,6 +1367,182 @@
     </article>`;
   }
 
+  /* ---------- NUVEM: backup, fotos no servidor, grupo e treinador ---------- */
+  const NV = window.LupaNuvem || null;
+  const CL = { status: NV ? 'idle' : 'off', lastSync: 0, profile: null, group: null, ranking: null, rankMode: 'semana', evals: {}, coach: null, busy: false, error: '', pushing: false, again: false, syncingPhotos: false };
+  const CONSENT_TEXT = 'Suas fotos do check shape sobem para o servidor da LUPA, para você não perder nada. Você e o seu treinador têm acesso a elas.';
+  let pushT = 0;
+  function cloudSchedule() { if (!NV || !NV.account()) return; clearTimeout(pushT); pushT = setTimeout(() => cloudPush(), 2500); }
+  async function ensureAccount(name) {
+    if (!NV) throw new Error('sem servidor');
+    if (!NV.account()) await NV.create(name ?? S.settings.name ?? '');
+    return NV.account();
+  }
+  async function cloudPush(keepalive) {
+    if (!NV || !NV.account()) return;
+    if (CL.pushing) { CL.again = true; return; }
+    if (!navigator.onLine) { CL.status = 'offline'; return; }
+    CL.pushing = true;
+    try {
+      const uid = NV.account().user_id, now = new Date().toISOString();
+      await NV.upsert('app_state', [{ user_id: uid, state: S, updated_at: new Date(S.savedAt || Date.now()).toISOString() }], 'user_id', keepalive);
+      const days = [...Array(14)].map((_, i) => addDays(todayISO(), -i));
+      await NV.upsert('points', days.map(d => { const p = dayPoints(d); return { user_id: uid, day: d, total: p.total, items: p.items, updated_at: now }; }), 'user_id,day', keepalive);
+      if (CL.profile && CL.profile.name !== (S.settings.name || '')) { await NV.patch('profiles', `id=eq.${uid}`, { name: S.settings.name || '', updated_at: now }); CL.profile.name = S.settings.name || ''; }
+      CL.status = 'ok'; CL.lastSync = Date.now(); CL.error = '';
+    } catch (e) { CL.status = navigator.onLine ? 'error' : 'offline'; CL.error = e.message; }
+    finally { CL.pushing = false; if (CL.again) { CL.again = false; cloudSchedule(); } }
+  }
+  async function cloudPull(force) {
+    const rows = await NV.select('app_state', `select=state,updated_at&user_id=eq.${NV.account().user_id}`);
+    const r = rows && rows[0];
+    if (!r || !r.state || !r.state.days) return false;
+    const remoteAt = new Date(r.updated_at).getTime();
+    if (!force && remoteAt <= (S.savedAt || 0) + 2000) return false;
+    S = normalize(r.state); S.savedAt = remoteAt; writeNow(); applyTheme();
+    return true;
+  }
+  async function cloudRefresh() {
+    if (!NV || !NV.account()) return;
+    const uid = NV.account().user_id;
+    const prof = ((await NV.select('profiles', `select=id,name,group_id,coach_id,photos_consent&id=eq.${uid}`)) || [])[0] || null;
+    CL.profile = prof;
+    CL.group = prof && prof.group_id ? (((await NV.select('groups', `select=id,name,invite_code&id=eq.${prof.group_id}`)) || [])[0] || null) : null;
+    CL.coach = prof && prof.coach_id ? await NV.rpc('my_coach') : null;
+    CL.evals = {};
+    ((await NV.select('evaluations', `select=day,text,updated_at&athlete_id=eq.${uid}`)) || []).forEach(e => { CL.evals[e.day] = e; });
+    const want = shapeData().consent;
+    if (prof && typeof want === 'boolean' && prof.photos_consent !== want) await setConsent(want, true);
+  }
+  async function loadRanking() {
+    if (!NV || !NV.account() || !CL.group) return;
+    const t = todayISO(), since = CL.rankMode === 'mes' ? `${t.slice(0, 8)}01` : mondayOf(t);
+    try { CL.ranking = await NV.rpc('group_ranking', { since, until: t }); } catch (e) { CL.error = e.message; }
+  }
+  async function cloudInit() {
+    if (!NV) return;
+    if (!navigator.onLine) { CL.status = 'offline'; render(); return; }
+    try {
+      if (!NV.account()) {
+        if (UI.fresh || UI.pending) return;
+        await NV.create(S.settings.name || '');
+      }
+      const replaced = await cloudPull();
+      await cloudRefresh();
+      await cloudPush();
+      syncPhotos();
+      if (UI.tab === 'grupo') await loadRanking();
+      render();
+      if (replaced) toast('Seus dados foram atualizados pelo servidor');
+    } catch (e) { CL.status = 'error'; CL.error = e.message; render(); }
+  }
+  async function setConsent(on, silent) {
+    shapeData().consent = !!on; save();
+    if (!NV) return;
+    try {
+      await ensureAccount();
+      await NV.patch('profiles', `id=eq.${NV.account().user_id}`, { photos_consent: !!on, photos_consent_at: on ? new Date().toISOString() : null, updated_at: new Date().toISOString() });
+      if (CL.profile) CL.profile.photos_consent = !!on;
+      if (on) syncPhotos();
+      if (!silent) toast(on ? 'As fotos do check shape vão ficar salvas no servidor' : 'As próximas fotos ficam só neste celular');
+    } catch (e) { if (!silent) toast('Sem conexão agora. Tento de novo sozinho.'); }
+  }
+  async function syncPhotos() {
+    if (!NV || !NV.account() || !shapeData().consent || CL.syncingPhotos || !navigator.onLine) return;
+    CL.syncingPhotos = true;
+    const uid = NV.account().user_id, up = (shapeData().uploaded = shapeData().uploaded || {});
+    try {
+      for (const sess of shapeSessions()) {
+        for (const p of POSES) {
+          const id = sess.photos[p.id];
+          if (!id || up[id]) continue;
+          const rec = await photoGet(id).catch(() => null);
+          if (!rec || !rec.blob) continue;
+          const path = `${uid}/${id}.jpg`;
+          await NV.upload(path, rec.blob);
+          await NV.upsert('shape_photos', [{ user_id: uid, day: sess.date, pose: p.id, path, weight: weightNear(sess.date) }], 'user_id,day,pose');
+          up[id] = true; save();
+        }
+      }
+    } catch (e) { CL.error = e.message; }
+    finally { CL.syncingPhotos = false; }
+  }
+  function cloudForgetPhotos(ids, date) {
+    if (!NV || !NV.account()) return;
+    const uid = NV.account().user_id, up = shapeData().uploaded || {};
+    const paths = ids.filter(id => up[id]).map(id => `${uid}/${id}.jpg`);
+    ids.forEach(id => { delete up[id]; });
+    if (paths.length) NV.remove(paths).catch(() => {});
+    if (date) NV.del('shape_photos', `user_id=eq.${uid}&day=eq.${date}`).catch(() => {});
+  }
+  async function cloudPhoto(id) {
+    if (!NV || !NV.account()) return null;
+    try {
+      const blob = await NV.download(`${NV.account().user_id}/${id}.jpg`);
+      await photoPut({ id, blob, date: '', pose: '' });
+      (shapeData().uploaded = shapeData().uploaded || {})[id] = true;
+      return blob;
+    } catch (e) { return null; }
+  }
+  const inviteLink = code => `${location.origin}${location.pathname}#convite-${code}`;
+  function hashAction() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    let m = h.match(/^convite-([A-Z0-9]{6})$/i);
+    if (m) return { kind: 'invite', code: m[1].toUpperCase() };
+    m = h.match(/^treinador-([A-Z0-9]{6})$/i);
+    if (m) return { kind: 'coach', code: m[1].toUpperCase() };
+    return null;
+  }
+  function takeHashAction() {
+    const act = hashAction();
+    if (!act) return false;
+    UI.pending = act; UI.inviteError = ''; UI.draft.name = UI.fresh ? '' : S.settings.name;
+    try { history.replaceState(null, '', act.kind === 'invite' ? '#grupo' : '#hoje'); } catch (e) { /* ok */ }
+    return true;
+  }
+  function evalCard(date) {
+    const e = CL.evals[date];
+    if (!e) return '';
+    return `<article class="card flat stack evalcard" aria-label="Avaliação do treinador"><p class="eyebrow muted">Avaliação do treinador · ${shortDate(date)}</p><p class="small">${esc(e.text)}</p></article>`;
+  }
+
+  /* aba Grupo: ranking das meninas */
+  function bandGrupo() {
+    return `<div class="topline"><div class="who"><p class="eyebrow">Comunidade</p><h1>${esc(CL.group ? CL.group.name : 'Grupo das meninas')}</h1><p class="sub">${CL.group ? 'Ranking por pontos de treino, corrida e dieta' : 'Crie um grupo e chame as amigas pra competir'}</p></div><span class="glyph-b" aria-hidden="true">🏆</span></div>`;
+  }
+  function viewGrupo() {
+    if (!NV) return `<article class="card empty"><img src="${MASCOT}" alt="" width="64" height="64"><h3>Comunidade só no app</h3><p class="small muted">O grupo e o ranking funcionam pelo link da LUPA instalado no celular.</p></article>`;
+    if (!NV.account()) return `<article class="card empty"><img src="${MASCOT}" alt="" width="64" height="64"><h3>${CL.status === 'offline' ? 'Sem internet agora' : 'Conectando ao servidor'}</h3><p class="small muted">${CL.status === 'error' ? esc(CL.error) : 'O grupo aparece assim que conectar.'}</p><button class="btn" data-act="cloud-retry">Tentar de novo</button></article>`;
+    if (!CL.group) {
+      return `<article class="card stack" aria-label="Criar grupo"><h3>Criar o grupo</h3><p class="small muted">Você cria e manda o convite. Cada treino, corrida e dieta completa vale ponto no ranking.</p>
+        <label class="field">Nome do grupo<input id="grp-name" data-field="draft.group" data-norender placeholder="Meninas da LUPA" value="${esc(UI.draft.group || '')}"></label>
+        <button class="btn primary" data-act="group-create" ${CL.busy ? 'disabled' : ''}>${ic('trophy', 'sm')} Criar grupo</button></article>
+        <article class="card stack" aria-label="Entrar num grupo"><h3>Já tenho um convite</h3>
+        <label class="field">Código do convite<input id="grp-code" data-field="draft.joincode" data-norender placeholder="ex.: 6GNGB6" maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(UI.draft.joincode || '')}"></label>
+        <button class="btn" data-act="group-join">Entrar no grupo</button></article>
+        <button class="linkbtn" data-act="open" data-sheet="points">${ic('info', 'xs')} Como pontuar</button>`;
+    }
+    const me = NV.account().user_id, rows = CL.ranking || [];
+    return `<article class="card stack" aria-label="Convite"><div class="between"><h3>Chame as amigas</h3><span class="codepill num">${esc(CL.group.invite_code)}</span></div>
+        <p class="small muted">Quem abrir o link entra no grupo e já aparece no ranking.</p>
+        <div class="fields"><button class="btn primary" data-act="invite-share">${ic('share', 'sm')} Compartilhar</button><button class="btn" data-act="invite-copy">${ic('copy', 'sm')} Copiar link</button></div></article>
+      <div class="seg" role="group" aria-label="Período do ranking"><button data-act="rank-mode" data-v="semana" aria-pressed="${CL.rankMode === 'semana'}">Esta semana</button><button data-act="rank-mode" data-v="mes" aria-pressed="${CL.rankMode === 'mes'}">Este mês</button></div>
+      <section class="card" aria-label="Ranking">${rows.length ? `<ol class="rank">${rows.map((r, i) => `<li class="${r.user_id === me ? 'me' : ''}"><span class="pos p${i + 1}">${i + 1}</span><span class="who2"><b>${esc(r.name || 'Sem nome')}${r.user_id === me ? ' (você)' : ''}</b><span class="tiny muted">${r.active_days} ${Number(r.active_days) === 1 ? 'dia pontuando' : 'dias pontuando'}</span></span><span class="pts num">${r.total}<small>pts</small></span></li>`).join('')}</ol>` : '<p class="small muted">Carregando o ranking...</p>'}</section>
+      <button class="linkbtn" data-act="open" data-sheet="points">${ic('info', 'xs')} Como pontuar</button>
+      <button class="btn ghost" data-act="confirm" data-what="group-leave">Sair do grupo</button>`;
+  }
+  function cloudCards() {
+    if (!NV) return '';
+    const acc = NV.account(), consent = shapeData().consent;
+    const when = CL.lastSync ? new Date(CL.lastSync).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+    const status = !acc ? 'Conectando ao servidor...' : CL.status === 'ok' ? `Tudo salvo no servidor${when ? ` às ${when}` : ''}.` : CL.status === 'offline' ? 'Sem internet: fica salvo no celular e sobe sozinho quando voltar.' : CL.status === 'error' ? 'Não deu para salvar no servidor agora. Tento de novo sozinho.' : 'Salvando no servidor...';
+    return `<article class="card flat stack"><h3>Backup no servidor</h3><p class="small muted">${esc(status)}</p>
+        ${acc ? `<div class="codebox"><span class="tiny muted">Seu código de recuperação</span><b class="num">${esc(NV.code())}</b><button class="btn sm" data-act="code-copy">${ic('copy', 'sm')} Copiar</button></div><p class="tiny muted">Guarde esse código (um print ou uma nota). Com ele você recupera tudo num celular novo. Não mostre pra ninguém.</p>` : ''}
+        <button class="btn sm" data-act="open" data-sheet="recover">Já usei a LUPA em outro celular</button></article>
+      <article class="card flat stack"><h3>Fotos do check shape</h3><button class="tgl" role="switch" aria-checked="${!!consent}" data-act="consent-toggle">Salvar as fotos no servidor<span class="sw" aria-hidden="true"></span></button><p class="tiny muted">${esc(CONSENT_TEXT)} Desligando, as próximas fotos ficam só no celular e o treinador deixa de ver.</p></article>
+      <article class="card flat stack"><h3>Treinador</h3>${CL.coach ? `<p class="small">Treinador conectado: <b>${esc(CL.coach.name || 'sem nome')}</b>.</p><button class="btn sm ghost" data-act="confirm" data-what="coach-unlink">Desconectar o treinador</button>` : `<p class="small muted">Se o seu treinador te passou um código, coloque aqui.</p><div class="rowx"><input class="input grow" id="coach-code" data-field="draft.coach" data-norender placeholder="ex.: ABC123" maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(UI.draft.coach || '')}"><button class="btn" data-act="coach-connect">Conectar</button></div>`}</article>`;
+  }
+
   /* ---------- gavetas ---------- */
   function sheetBody() {
     const k = UI.sheet && UI.sheet.kind, s = UI.date;
@@ -1371,6 +1555,7 @@
         <div class="toggles"><button class="tgl" role="switch" aria-checked="${!!st.sound}" data-act="setting" data-k="sound">Som nos avisos<span class="sw" aria-hidden="true"></span></button><button class="tgl" role="switch" aria-checked="${!!st.vibrate}" data-act="setting" data-k="vibrate">Vibrar nos avisos (Android)<span class="sw" aria-hidden="true"></span></button></div>
         <article class="card flat stack"><h3>Ciclo atual</h3><p class="small muted">${esc(P().name)} · ${weeksTotal()} semanas a partir de ${shortDate(P().start)}</p><button class="btn" data-act="open" data-sheet="cycle">${ic('upload', 'sm')} Carregar o próximo ciclo</button></article>
         <article class="card flat stack"><h3>Seus dados</h3><p class="small muted">Tudo é salvo sozinho neste aparelho, a cada toque. Não precisa enviar nada.${isInstalled() ? ' O app está instalado na tela de início.' : ' Instale na tela de início para o celular não apagar os registros.'}</p></article>
+        ${cloudCards()}
         <article class="card flat stack"><h3>Backup</h3><p class="small muted">Seus registros ficam guardados neste aparelho. Copie um backup de vez em quando, principalmente antes de trocar de celular.</p><div class="chips"><button class="btn sm" data-act="backup-copy">${ic('copy', 'sm')} Copiar backup</button><button class="btn sm" data-act="open" data-sheet="restore">${ic('upload', 'sm')} Restaurar</button>${canDownload ? `<button class="btn sm" data-act="backup-file">${ic('download', 'sm')} Baixar arquivo</button>` : ''}</div></article>
         <article class="card flat stack"><h3>Usar como aplicativo</h3><p class="small muted">No iPhone, abra o link no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início". No Android, no menu do Chrome, toque em "Instalar app".</p></article>
         <button class="btn danger" data-act="confirm" data-what="wipe">${ic('trash', 'sm')} Apagar todos os registros</button>
@@ -1405,6 +1590,34 @@
       return { title: 'Avisos de hoje', body: `<div class="stack g8">${list.length ? list.map(n => `<button class="card notice" ${n.attrs} data-closesheet>${ic(n.icon)}<span class="txt"><b>${esc(n.title)}</b><span class="small muted">${esc(n.text)}</span></span>${ic('right', 'sm')}</button>`).join('') : `<div class="empty"><img src="${MASCOT}" alt="" width="64" height="64"><h3>Tudo em dia</h3><p class="small muted">Quando tiver treino, corrida, fotos ou água pendentes, aparece aqui.</p></div>`}
         <p class="tiny muted">Os avisos aparecem quando você abre o app.</p></div>` };
     }
+    if (k === 'welcome') {
+      return { title: 'Bem-vinda à LUPA', body: `<div class="stack"><img class="avatar big center-img" src="${MASCOT}" alt="" width="96" height="96"><p class="small">Treino, corrida e dieta num app só. Tudo que você marcar fica salvo sozinho, no celular e no servidor.</p>
+        <label class="field">Como você quer ser chamada?<input id="wel-name" data-field="draft.name" data-norender placeholder="Seu nome" autocomplete="given-name" value="${esc(UI.draft.name || '')}"></label>
+        <button class="btn primary" data-act="welcome-start">Começar</button><button class="btn ghost" data-act="open" data-sheet="recover">Já usei a LUPA em outro celular</button></div>` };
+    }
+    if (k === 'recover') {
+      return { title: 'Recuperar pelo código', body: `<div class="stack"><p class="small">Digite o código de recuperação que aparece em Ajustes, no outro celular.</p>
+        <label class="field">Código<input id="rec-code" data-field="draft.recover" data-norender placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(UI.draft.recover || '')}"></label>
+        ${UI.recoverError ? `<p class="status stop" role="alert">${ic('alert', 'sm')}<span>${esc(UI.recoverError)}</span></p>` : ''}
+        <p class="tiny muted">Os registros deste aparelho são trocados pelos da conta do código.</p>
+        <button class="btn primary" data-act="recover-go">Recuperar</button></div>` };
+    }
+    if (k === 'invite') {
+      const code = (UI.pending && UI.pending.code) || '';
+      return { title: 'Convite para o grupo', body: `<div class="stack"><p class="small">Você foi convidada para competir com as meninas na LUPA. Cada treino, corrida e dieta completa vale ponto no ranking do grupo.</p>
+        ${UI.fresh ? `<p class="note">${ic('info', 'sm')}<span>Já usa a LUPA pela tela de início? Abra por lá e entre na aba Grupo com o código <b>${esc(code)}</b>.</span></p>` : ''}
+        <label class="field">Seu nome no ranking<input id="inv-name" data-field="draft.name" data-norender placeholder="Seu nome" autocomplete="given-name" value="${esc(UI.draft.name ?? '')}"></label>
+        ${UI.inviteError ? `<p class="status stop" role="alert">${ic('alert', 'sm')}<span>${esc(UI.inviteError)}</span></p>` : ''}
+        <button class="btn primary" data-act="invite-join">Entrar no grupo</button></div>` };
+    }
+    if (k === 'coachlink') {
+      const code = (UI.pending && UI.pending.code) || '';
+      return { title: 'Seu treinador', body: `<div class="stack"><p class="small">Seu treinador quer acompanhar o seu check shape na LUPA.</p>
+        ${UI.fresh ? `<p class="note">${ic('info', 'sm')}<span>Já usa a LUPA pela tela de início? Abra por lá e coloque o código <b>${esc(code)}</b> em Ajustes, no campo Treinador.</span></p><label class="field">Seu nome<input id="coach-name" data-field="draft.name" data-norender placeholder="Seu nome" autocomplete="given-name" value="${esc(UI.draft.name ?? '')}"></label>` : ''}
+        <article class="card flat"><p class="small"><b>${esc(CONSENT_TEXT)}</b></p></article>
+        ${UI.inviteError ? `<p class="status stop" role="alert">${ic('alert', 'sm')}<span>${esc(UI.inviteError)}</span></p>` : ''}
+        <div class="fields"><button class="btn" data-act="coach-no">Agora não</button><button class="btn primary" data-act="coach-yes">Aceito</button></div></div>` };
+    }
     if (k === 'points') {
       const today = dayPoints(todayISO());
       return { title: 'Pontos', body: `<div class="stack"><div class="tiles"><div class="tile"><b>${weekPoints(todayISO())}</b><span>pontos nesta semana</span></div><div class="tile"><b>${today.total}</b><span>pontos hoje</span></div></div>
@@ -1419,9 +1632,11 @@
       const what = UI.sheet.what;
       const cfg = {
         'reset-day': ['Desmarcar o dia?', `Os checks de ${dayName(s).toLowerCase()} (${shortDate(s)}) voltam a ficar em branco. Água, anotações, cargas e a canela continuam.`, 'Desmarcar'],
-        wipe: ['Apagar tudo?', 'Todos os registros deste aparelho somem: checks, água, cargas, peso, canela, anotações e as fotos do check shape. Não dá para desfazer. Se quiser, copie um backup antes.', 'Apagar tudo'],
+        wipe: ['Apagar tudo?', 'Todos os registros somem deste aparelho e do servidor: checks, água, cargas, peso, canela, anotações e as fotos do check shape. Não dá para desfazer. Se quiser, copie um backup antes.', 'Apagar tudo'],
         'cycle-reset': ['Voltar ao ciclo original?', 'O app volta a usar o ciclo de 23/11 a 20/12. Os registros continuam guardados.', 'Voltar'],
         'shape-del': [`Apagar as fotos de ${UI.sheet.date ? shortDate(UI.sheet.date) : ''}?`, 'As três fotos desse dia somem deste celular. Não dá para desfazer.', 'Apagar'],
+        'coach-unlink': ['Desconectar o treinador?', 'Ele deixa de ver suas fotos do check shape. Dá pra conectar de novo com o código dele.', 'Desconectar'],
+        'group-leave': ['Sair do grupo?', 'Você sai do ranking. Pode voltar com o mesmo convite.', 'Sair do grupo'],
         'water-reset': ['Zerar a água de hoje?', 'Só o registro de água deste dia é apagado.', 'Zerar']
       }[what] || ['Confirmar?', '', 'Confirmar'];
       return { title: cfg[0], body: `<div class="stack"><p class="small">${esc(cfg[1])}</p><div class="fields"><button class="btn" data-act="close-sheet">Cancelar</button><button class="btn ${what === 'wipe' ? 'danger' : 'primary'}" data-act="do-confirm" data-what="${what}">${esc(cfg[2])}</button></div></div>` };
@@ -1475,15 +1690,18 @@
     const f = $('#sheet-root .mhead .iconbtn'); if (f) f.focus();
   }
   function closeSheet() {
+    const was = UI.sheet && UI.sheet.kind;
     UI.sheet = null;
+    if (was === 'invite' || was === 'coachlink') { UI.pending = null; if (UI.fresh) { openSheet('welcome'); return; } }
+    if (was === 'welcome' && UI.fresh) { UI.fresh = false; cloudInit(); }
     render();
     const back = UI.returnFocus;
     if (back && document.body.contains(back)) back.focus();
   }
 
   /* ---------- montagem ---------- */
-  const BANDS = { hoje: bandHoje, treino: bandTreino, dieta: bandDieta, corrida: bandCorrida, evolucao: bandEvolucao };
-  const VIEWS = { hoje: viewHoje, treino: viewTreino, dieta: viewDieta, corrida: viewCorrida, evolucao: viewEvolucao };
+  const BANDS = { hoje: bandHoje, treino: bandTreino, dieta: bandDieta, corrida: bandCorrida, evolucao: bandEvolucao, grupo: bandGrupo };
+  const VIEWS = { hoje: viewHoje, treino: viewTreino, dieta: viewDieta, corrida: viewCorrida, evolucao: viewEvolucao, grupo: viewGrupo };
   function focusKey(el) {
     if (!el || el === document.body) return null;
     if (el.id) return `#${CSS.escape(el.id)}`;
@@ -1508,6 +1726,7 @@
     UI.tab = tab;
     try { history.replaceState(null, '', `#${tab}`); } catch (e) { /* ok */ }
     render();
+    if (tab === 'grupo' && NV && NV.account()) cloudPush().then(() => loadRanking()).then(() => { if (UI.tab === 'grupo') render(); });
     if (opts.focus) { const el = document.getElementById(opts.focus); if (el) { el.scrollIntoView({ block: 'start' }); return; } }
     if (changed) window.scrollTo(0, 0);
   }
@@ -1666,13 +1885,84 @@ ${model}`;
     'cmp-pose': el => { cmpState().pose = el.dataset.v; render(); },
     'cmp-mode': el => { cmpState().mode = el.dataset.v; render(); },
     'install-hide': () => { S.settings.installHidden = true; save(); render(); },
+    'cloud-retry': () => { CL.error = ''; render(); cloudInit(); },
+    'consent-yes': () => { setConsent(true); renderShape(); },
+    'consent-no': () => { setConsent(false); renderShape(); },
+    'consent-toggle': () => { setConsent(!shapeData().consent); render(); },
+    'code-copy': async () => { const ok = await copyText(NV ? NV.code() : ''); toast(ok ? 'Código copiado. Guarde numa nota.' : 'Não deu para copiar. Tire um print da tela.'); },
+    'coach-connect': () => { const code = String(UI.draft.coach || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 6) { toast('O código do treinador tem 6 letras e números.'); return; } UI.pending = { kind: 'coach', code }; UI.inviteError = ''; UI.sheet = null; openSheet('coachlink'); },
+    'coach-no': () => { UI.pending = null; closeSheet(); },
+    'coach-yes': async () => {
+      const code = UI.pending && UI.pending.code;
+      if (!code || !NV) return;
+      try {
+        if (UI.fresh) { S.settings.name = String(UI.draft.name || '').trim(); save(); UI.fresh = false; }
+        await ensureAccount(S.settings.name);
+        const r = await NV.rpc('link_coach', { code });
+        await setConsent(true, true);
+        UI.pending = null; UI.sheet = null; UI.draft.coach = '';
+        await cloudRefresh(); render();
+        toast(`Pronto: ${(r && r.coach_name) || 'seu treinador'} acompanha seu check shape`);
+      } catch (e) { UI.inviteError = /não encontrado/.test(e.message) ? 'Código de treinador não encontrado. Confira com ele.' : 'Sem conexão agora. Tente de novo.'; renderSheet(); }
+    },
+    'invite-join': async () => {
+      const code = UI.pending && UI.pending.code, name = String(UI.draft.name ?? '').trim();
+      if (!code || !NV) return;
+      if (!name) { UI.inviteError = 'Escreva seu nome para aparecer no ranking.'; renderSheet(); return; }
+      try {
+        S.settings.name = name; save(); UI.fresh = false;
+        await ensureAccount(name);
+        await NV.patch('profiles', `id=eq.${NV.account().user_id}`, { name, updated_at: new Date().toISOString() });
+        const g = await NV.rpc('join_group', { code });
+        CL.group = { id: g.id, name: g.name, invite_code: g.invite_code };
+        UI.pending = null; UI.sheet = null;
+        await cloudPush(); await cloudRefresh(); await loadRanking();
+        setTab('grupo'); toast(`Você entrou no grupo ${g.name}`);
+      } catch (e) { UI.inviteError = /não encontrado/.test(e.message) ? 'Esse convite não existe mais. Peça um novo.' : 'Sem conexão agora. Tente de novo.'; renderSheet(); }
+    },
+    'group-create': async () => {
+      if (!NV) return;
+      CL.busy = true; render();
+      try {
+        await ensureAccount();
+        const g = await NV.rpc('create_group', { group_name: String(UI.draft.group || '').trim() });
+        CL.group = { id: g.id, name: g.name, invite_code: g.invite_code };
+        await cloudPush(); await loadRanking();
+        toast('Grupo criado. Agora é só chamar as amigas.');
+      } catch (e) { toast('Sem conexão agora. Tente de novo.'); }
+      finally { CL.busy = false; render(); }
+    },
+    'group-join': () => { const code = String(UI.draft.joincode || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 6) { toast('O código do convite tem 6 letras e números.'); return; } UI.pending = { kind: 'invite', code }; UI.inviteError = ''; UI.draft.name = S.settings.name; openSheet('invite'); },
+    'invite-copy': async () => { const ok = await copyText(inviteLink(CL.group.invite_code)); toast(ok ? 'Link do convite copiado' : 'Não deu para copiar.'); },
+    'invite-share': async () => {
+      const url = inviteLink(CL.group.invite_code);
+      try { if (navigator.share) { await navigator.share({ title: 'LUPA', text: `Entra no grupo ${CL.group.name} na LUPA e bora competir nos treinos!`, url }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      const ok = await copyText(url); toast(ok ? 'Link do convite copiado' : 'Não deu para compartilhar.');
+    },
+    'rank-mode': el => { CL.rankMode = el.dataset.v; CL.ranking = null; render(); loadRanking().then(render); },
+    'welcome-start': () => { S.settings.name = String(UI.draft.name || '').trim(); save(); UI.draft.name = undefined; UI.sheet = null; UI.fresh = false; render(); cloudInit(); },
+    'recover-go': async () => {
+      if (!NV) return;
+      UI.recoverError = '';
+      try {
+        await NV.login(UI.draft.recover || '');
+        UI.fresh = false;
+        const got = await cloudPull(true);
+        await cloudRefresh();
+        UI.sheet = null; UI.draft.recover = ''; UI.date = todayISO();
+        render(); syncPhotos();
+        toast(got ? 'Tudo recuperado' : 'Conta conectada');
+      } catch (e) { UI.recoverError = e.message; renderSheet(); }
+    },
     'do-confirm': el => {
       const what = el.dataset.what;
       if (what === 'reset-day') { const r = dayW(UI.date); r.checks = {}; r.sets = {}; save(); UI.openEx = null; toast('Checks do dia desmarcados'); }
-      if (what === 'wipe') { const keep = { ...S.settings }; S = freshState(); S.settings = keep; S.plan = null; writeNow(); wipePhotos(); UI.collage = null; UI.date = todayISO(); toast('Registros apagados'); }
-      if (what === 'shape-del') { const sd = shapeData(), sess = sd.sessions.find(x => x.date === UI.sheet.date); if (sess) { Object.values(sess.photos || {}).forEach(id => { photoDel(id).catch(() => {}); const u = PHOTO_URLS.get(id); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(id); } }); sd.sessions = sd.sessions.filter(x => x !== sess); save(); UI.collage = null; toast('Fotos apagadas'); } }
+      if (what === 'wipe') { const ids = shapeSessions().flatMap(x => Object.values(x.photos || {})); cloudForgetPhotos(ids); if (NV && NV.account()) NV.del('shape_photos', `user_id=eq.${NV.account().user_id}`).catch(() => {}); const keep = { ...S.settings }; S = freshState(); S.settings = keep; S.plan = null; save(); writeNow(); wipePhotos(); UI.collage = null; UI.date = todayISO(); toast('Registros apagados'); }
+      if (what === 'shape-del') { const sd = shapeData(), sess = sd.sessions.find(x => x.date === UI.sheet.date); if (sess) { cloudForgetPhotos(Object.values(sess.photos || {}), sess.date); Object.values(sess.photos || {}).forEach(id => { photoDel(id).catch(() => {}); const u = PHOTO_URLS.get(id); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(id); } }); sd.sessions = sd.sessions.filter(x => x !== sess); save(); UI.collage = null; toast('Fotos apagadas'); } }
       if (what === 'cycle-reset') { S.plan = null; save(); toast('Ciclo original de volta'); }
       if (what === 'water-reset') { dayW(UI.date).water = []; save(); }
+      if (what === 'coach-unlink' && NV) NV.rpc('unlink_coach').then(() => { CL.coach = null; render(); toast('Treinador desconectado'); }).catch(() => toast('Sem conexão agora. Tente de novo.'));
+      if (what === 'group-leave' && NV) NV.rpc('leave_group').then(() => { CL.group = null; CL.ranking = null; render(); toast('Você saiu do grupo'); }).catch(() => toast('Sem conexão agora. Tente de novo.'));
       closeSheet();
     },
     'backup-copy': async () => { const ok = await copyText(JSON.stringify(S)); if (ok) toast('Backup copiado. Guarde numa nota.'); else openSheet('backup'); },
@@ -1752,7 +2042,10 @@ ${model}`;
     if (UI.sheet) { closeSheet(); return; }
     if (R && R.done) closeRun();
   });
-  window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) setTab(t); });
+  window.addEventListener('hashchange', () => {
+    if (takeHashAction()) { setTab(location.hash.slice(1)); openSheet(UI.pending.kind === 'invite' ? 'invite' : 'coachlink'); return; }
+    const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) setTab(t);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { if (SH && SH.stream) camStop(); return; }
     if (SH && SH.step === 'pose' && !SH.shot && !SH.stream) camStart();
@@ -1770,8 +2063,14 @@ ${model}`;
   applyTheme();
   askPersist();
   UI.lastToday = todayISO();
+  UI.fresh = !!(NV && !hadStore && !NV.account());
+  const hadAction = takeHashAction();
   const startTab = location.hash.slice(1);
   UI.tab = VIEWS[startTab] ? startTab : 'hoje';
   render();
-  window.LUPA = { state: () => S, version: '1.0' };
+  if (hadAction) openSheet(UI.pending.kind === 'invite' ? 'invite' : 'coachlink');
+  else if (UI.fresh) openSheet('welcome');
+  cloudInit();
+  window.addEventListener('online', () => cloudInit());
+  window.LUPA = { state: () => S, cloud: () => CL, version: '3' };
 })();
