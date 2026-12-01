@@ -560,6 +560,7 @@
       parts.push(noteLine(pd.obs, 'bulb'));
       st.ex.forEach(e => parts.push(exCard(s, e)));
     }
+    if (st.exDone) parts.push(`<button class="btn ${st.exDone === st.ex.length ? 'primary' : ''} block" data-act="card-open" data-kind="treino" data-date="${s}">${ic('share', 'sm')} Compartilhar treino no Instagram</button>`);
     parts.push(`<article class="card stack g8"><label class="h3" for="note-${s}">Como foi o treino?</label><textarea id="note-${s}" class="input" data-field="note" data-norender placeholder="Aumentar carga? Trocou alguma refeição?">${esc(day(s).note || '')}</textarea></article>`);
     if (anyCheck(s)) parts.push(`<button class="btn ghost" data-act="confirm" data-what="reset-day">${ic('reset', 'sm')} Desmarcar os checks de ${esc(dayName(s).toLowerCase())}</button>`);
     return parts.join('');
@@ -695,6 +696,7 @@
       <p class="small"><b>Ritmo:</b> ${esc(r.pace)}</p>
       ${legend}
       ${r.kind ? '' : `<p class="small muted">${esc(r.structure)}${r.sameAs ? ' (igual à terça)' : ''}</p>`}
+      ${st.runDone ? `<button class="btn block" data-act="card-open" data-kind="corrida" data-date="${s}">${ic('share', 'sm')} Compartilhar corrida</button>` : ''}
       ${segs ? `<button class="btn primary block" data-act="run-start" data-date="${s}">${ic('play', 'sm')} Começar corrida guiada</button><p class="tiny muted">O app avisa com bipe na hora de trocar entre caminhar e correr. Deixe a tela ligada.</p>` : ''}
     </article>`;
   }
@@ -819,7 +821,7 @@
         ? `<img class="avatar big" src="${MASCOT}" alt="" width="96" height="96"><p class="what">Corrida concluída!</p><p class="detail">Marquei a corrida de ${esc(dayName(R.date).toLowerCase())} como feita. Anote como foi a canela na aba Corrida.</p>`
         : `<p class="what">${WHAT[seg.type]}</p><p class="detail">${esc(seg.label)}${seg.rounds ? ` · bloco ${seg.round} de ${seg.rounds}` : ''}${seg.type !== 'walk' && R.pace ? `<br>${esc(R.pace)}` : ''}</p><p class="left" data-r="left">${mmss(seg.sec)}</p><div class="bar"><i data-r="bar"></i></div><p class="next">${next ? `Depois: ${WHAT[next.type].toLowerCase()} ${minTxt(next.sec)}` : 'Última etapa'}</p>`}</div>
       <div class="bottom">${R.done
-        ? `<button class="btn main block" data-act="run-close">Fechar</button>`
+        ? `<button class="btn main block" data-act="card-open" data-kind="corrida" data-date="${R.date}">${ic('share', 'sm')} Compartilhar no Instagram</button><button class="btn block" data-act="run-close">Fechar</button>`
         : `<div class="totals"><span data-r="elapsed"></span><span data-r="remaining"></span></div><div class="ctrls"><button class="btn" data-act="run-end">${R.confirmEnd ? 'Encerrar?' : 'Encerrar'}</button><button class="btn main" data-act="run-pause">${ic(R.paused ? 'play' : 'pause', 'sm')} ${R.paused ? 'Continuar' : 'Pausar'}</button><button class="btn" data-act="run-skip">${ic('skip', 'sm')} Pular</button></div>`}</div>
     </div>`;
     updateRunner();
@@ -1114,6 +1116,178 @@
     if (UI.shareUrl) URL.revokeObjectURL(UI.shareUrl);
     UI.shareUrl = URL.createObjectURL(blob); UI.shareName = file.name;
     openSheet('shareimg');
+  }
+  /* ---------- CARTÃO PARA O INSTAGRAM (igual ao do Strava): treino ou corrida em PNG ---------- */
+  const CARD_STYLES = [
+    { id: 'branco', label: 'Branco', hint: 'Fundo transparente. Cole em cima de uma foto escura.' },
+    { id: 'vinho', label: 'Vinho', hint: 'Fundo transparente. Cole em cima de uma foto clara.' },
+    { id: 'cartao', label: 'Cartão', hint: 'Com fundo, pronto para o feed ou o story.' }
+  ];
+  const paceNum = p => { const m = String(p || '').match(/\d:\d{2}\s*[–-]\s*\d:\d{2}\s*\/km|\d:\d{2}\s*\/km/); return m ? m[0].replace(/\s+/g, '') : ''; };
+  function cardData(kind, s) {
+    const d = parseISO(s), quando = `${d.getDate()} de ${MONTHS[d.getMonth()]}`;
+    if (kind === 'corrida') {
+      const r = runFor(s); if (!r) return null;
+      const segs = runSegments(r);
+      const corre = segs ? segs.filter(x => x.type !== 'walk').reduce((a, x) => a + x.sec, 0) : 0;
+      const stats = r.kind === 'noimpact' ? [['Atividade', 'sem impacto']] : [[`${r.total}`, 'minutos'], [`${fmt1(r.km)}`, 'km estimados']];
+      const pace = paceNum(r.pace);
+      if (pace) stats.push([pace.replace('/km', ''), 'ritmo /km']); else if (corre) stats.push([`${Math.round(corre / 60)}`, 'min correndo']);
+      return { kind, eyebrow: `Corrida · ${quando}`, title: r.session, stats, segs };
+    }
+    const st = dayStats(s); if (!st.exDone) return null;
+    const w = weekOf(s), k = keyOf(s), feitos = st.ex.filter(e => (day(s).checks || {})[`ex:${e.id}`]);
+    let series = 0, volume = 0;
+    const list = feitos.map(e => {
+      const c = S.loads[loadKey(w, k, e.id)] || {}, load = num(c.load), reps = num(c.reps), n = e.nSets || 0;
+      series += n;
+      if (load > 0 && reps > 0 && n) volume += load * reps * n;
+      return [e.name, `${e.sets ? `${e.sets}×${e.reps}` : e.reps}${load > 0 ? ` · ${fmt1(load)} kg` : ''}`];
+    });
+    const stats = [[`${st.exDone}${st.exDone < st.ex.length ? `/${st.ex.length}` : ''}`, 'exercícios'], [`${series}`, 'séries']];
+    if (volume > 0) stats.push([volume >= 1000 ? `${fmt1(volume / 1000)} t` : `${fmt(Math.round(volume))}`, volume >= 1000 ? 'levantadas' : 'kg levantados']);
+    else stats.push([`+${st.exDone === st.ex.length ? POINTS.workout : 0}`, 'pontos']);
+    return { kind, eyebrow: `Treino · ${quando}`, title: stripEmoji(planDay(s).focus) || 'Treino', stats, list };
+  }
+  /* escreve o texto encolhendo a fonte até caber na largura */
+  function fitText(g, text, x, y, maxW, size, weight, family) {
+    let f = size;
+    do { g.font = `${weight} ${f}px ${family}`; f -= 2; } while (g.measureText(text).width > maxW && f > 20);
+    g.fillText(text, x, y);
+  }
+  async function buildCard(data, style) {
+    const DISP = '"Space Grotesk", system-ui, sans-serif', BODY = '"DM Sans", system-ui, sans-serif';
+    try { await Promise.all(['700 80px "Space Grotesk"', '500 30px "DM Sans"', '700 30px "DM Sans"'].map(f => document.fonts.load(f))); } catch (e) { /* segue com a fonte do sistema */ }
+    const solid = style === 'cartao', W = 1080;
+    const list = solid && data.list ? data.list.slice(0, 7) : [];
+    const H = solid ? 1350 : (data.segs ? 760 : 700);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const ink = style === 'vinho' ? '#5c1620' : '#ffffff', soft = style === 'vinho' ? 'rgba(92,22,32,.78)' : 'rgba(255,255,255,.82)';
+    if (solid) {
+      const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#5c1620'); bg.addColorStop(1, '#14070a');
+      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      const glow = g.createRadialGradient(W * .85, 120, 0, W * .85, 120, 700); glow.addColorStop(0, 'rgba(220,70,80,.35)'); glow.addColorStop(1, 'rgba(220,70,80,0)');
+      g.fillStyle = glow; g.fillRect(0, 0, W, H);
+    }
+    /* sombra leve no adesivo branco para ler em cima de qualquer foto */
+    const shadow = (on, gg = g) => { const g = gg; if (style === 'branco' && on) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 18; g.shadowOffsetY = 2; } else { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; } };
+    const pad = 72;
+    let y = solid ? 150 : 110;
+    shadow(true);
+    g.textAlign = solid ? 'left' : 'center';
+    const cx = solid ? pad : W / 2;
+    g.fillStyle = soft; g.font = `700 34px ${BODY}`;
+    const eb = data.eyebrow.toUpperCase().split('').join(String.fromCharCode(8202));
+    g.fillText(eb, cx, y);
+    y += solid ? 96 : 92;
+    g.fillStyle = ink; fitText(g, data.title, cx, y, W - pad * 2 - (solid ? 150 : 0), solid ? 84 : 78, 700, DISP);
+    /* corpo: números grandes (como no Strava), a corrida em blocos e a lista; no cartão fica centralizado */
+    const body = (g, y) => {
+      const n = data.stats.length, colW = (W - pad * 2) / n, big = solid ? 136 : 104;
+      y += solid ? big : 160;
+      data.stats.forEach(([v, l], i) => {
+        const x = solid ? pad + i * colW : pad + colW * i + colW / 2;
+        g.textAlign = solid ? 'left' : 'center';
+        g.fillStyle = ink; fitText(g, v, x, y, colW - 24, big, 700, DISP);
+        g.fillStyle = soft; g.font = `500 32px ${BODY}`; g.fillText(l, x, y + 52);
+      });
+      y += 52;
+      if (data.segs) {
+        y += 64;
+        const total = data.segs.reduce((a, x) => a + x.sec, 0), bw = W - pad * 2, gap = 6, h = solid ? 34 : 26;
+        let x = pad;
+        const free = bw - gap * (data.segs.length - 1);
+        shadow(style === 'branco', g);
+        data.segs.forEach(sg => {
+          const w = Math.max(4, free * sg.sec / total);
+          g.fillStyle = sg.type === 'walk' ? (style === 'vinho' ? 'rgba(92,22,32,.35)' : 'rgba(255,255,255,.45)') : sg.type === 'mod' ? '#f2c94c' : (style === 'vinho' ? '#5c1620' : '#ffffff');
+          roundRect(g, x, y, w, h, 8); g.fill(); x += w + gap;
+        });
+        y += h;
+        if (solid) {
+          y += 56; g.textAlign = 'left'; g.font = `500 28px ${BODY}`;
+          let lx = pad;
+          [['rgba(255,255,255,.45)', 'caminhada'], ['#ffffff', 'corrida leve'], ...(data.segs.some(x => x.type === 'mod') ? [['#f2c94c', 'moderado']] : [])].forEach(([cor, t]) => {
+            g.fillStyle = cor; roundRect(g, lx, y - 20, 22, 22, 6); g.fill();
+            g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(t, lx + 34, y); lx += 34 + g.measureText(t).width + 40;
+          });
+        }
+        shadow(false, g);
+      }
+      if (list.length) {
+        y += 110;
+        g.textAlign = 'left';
+        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(pad, y - 62, W - pad * 2, 2);
+        list.forEach(([nm, det], i) => {
+          if (i) y += 66;
+          g.fillStyle = '#ffffff'; fitText(g, nm, pad, y, W - pad * 2 - 300, 36, 700, BODY);
+          g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `500 32px ${BODY}`; g.fillText(det, W - pad, y); g.textAlign = 'left';
+        });
+        if (data.list.length > list.length) { y += 60; g.fillStyle = 'rgba(255,255,255,.6)'; g.font = `500 28px ${BODY}`; g.fillText(`e mais ${data.list.length - list.length}`, pad, y); }
+      }
+      return y;
+    };
+    if (solid) {
+      const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
+      const fim = body(tmp.getContext('2d'), 0), top = 330, base = H - 190;
+      body(g, Math.max(top, top + (base - top - fim) / 2));
+    } else body(g, y);
+    /* assinatura: mascote e LUPA */
+    let logo = null;
+    try { logo = await imgFromURL(MASCOT); } catch (e) { /* sem logo */ }
+    const L = solid ? 120 : 84;
+    const ly = solid ? 96 : H - 130, lx = solid ? W - pad - L : W / 2 - L / 2 - 90;
+    if (logo) { g.save(); g.beginPath(); g.arc(lx + L / 2, ly + L / 2, L / 2, 0, Math.PI * 2); g.clip(); g.drawImage(logo, lx, ly, L, L); g.restore(); }
+    if (solid) {
+      g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = `700 44px ${DISP}`; g.fillText('LUPA', pad, H - 80);
+      g.fillStyle = 'rgba(255,255,255,.7)'; g.font = `500 30px ${BODY}`; g.fillText(S.settings.name ? `${S.settings.name} · treino, corrida e dieta` : 'treino, corrida e dieta', pad + 140, H - 82);
+    } else {
+      shadow(true);
+      g.textAlign = 'left'; g.fillStyle = ink; g.font = `700 54px ${DISP}`; g.fillText('LUPA', lx + L + 22, ly + L / 2 + 19);
+      shadow(false);
+    }
+    return new Promise(res => c.toBlob(b => res(b), 'image/png'));
+  }
+  function cardOpen(kind, s) {
+    const data = cardData(kind, s);
+    if (!data) { toast(kind === 'corrida' ? 'Marque a corrida como feita primeiro.' : 'Marque pelo menos um exercício primeiro.'); return; }
+    UI.card = { kind, date: s, style: (S.settings.cardStyle && CARD_STYLES.some(x => x.id === S.settings.cardStyle)) ? S.settings.cardStyle : 'branco', data, cache: {} };
+    openSheet('card');
+    cardRender();
+  }
+  function cardBlob(style) {
+    const C = UI.card; if (!C) return Promise.reject(new Error('sem cartão'));
+    if (!C.cache[style]) C.cache[style] = buildCard(C.data, style);
+    return C.cache[style];
+  }
+  async function cardRender() {
+    const C = UI.card; if (!C) return;
+    const style = C.style, blob = await cardBlob(style).catch(() => null);
+    if (!UI.card || UI.card.style !== style || !blob) return;
+    if (C.url) URL.revokeObjectURL(C.url);
+    C.url = URL.createObjectURL(blob);
+    const im = $('#card-img'); if (im) { im.src = C.url; im.closest('.cardprev').classList.toggle('clear', style !== 'cartao'); im.closest('.cardprev').classList.toggle('vinho', style === 'vinho'); }
+    CARD_STYLES.forEach(x => cardBlob(x.id).catch(() => {}));
+  }
+  const cardName = () => `lupa-${UI.card.kind}-${UI.card.date}-${UI.card.style}.png`;
+  async function cardCopy() {
+    const C = UI.card; if (!C) return;
+    try {
+      if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('sem suporte');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardBlob(C.style) })]);
+      toast('Copiado. No story, toque em Aa e cole.');
+    } catch (e) { toast('Não deu para copiar aqui. Use Compartilhar.'); }
+  }
+  async function cardShare() {
+    const C = UI.card; if (!C) return;
+    const blob = await cardBlob(C.style).catch(() => null);
+    if (!blob) { toast('Não deu para montar a imagem.'); return; }
+    const file = new File([blob], cardName(), { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = C.url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
   }
   function icsReminder() {
     const st = shapeStatus();
@@ -1580,6 +1754,16 @@
         <button class="btn primary" data-act="restore">Restaurar backup</button>
       </div>` };
     }
+    if (k === 'card') {
+      const C = UI.card || {}, cur = CARD_STYLES.find(x => x.id === C.style) || CARD_STYLES[0];
+      return { title: C.kind === 'corrida' ? 'Compartilhar corrida' : 'Compartilhar treino', body: `<div class="stack">
+        <div class="cardprev ${cur.id !== 'cartao' ? 'clear' : ''} ${cur.id === 'vinho' ? 'vinho' : ''}"><img id="card-img" alt="Prévia da imagem para o Instagram"${C.url ? ` src="${C.url}"` : ''}></div>
+        <div class="seg" role="group" aria-label="Estilo da imagem">${CARD_STYLES.map(x => `<button data-act="card-style" data-v="${x.id}" aria-pressed="${x.id === cur.id}">${x.label}</button>`).join('')}</div>
+        <p class="small muted">${esc(cur.hint)}</p>
+        <div class="fields"><button class="btn" data-act="card-copy">${ic('copy', 'sm')} Copiar</button><button class="btn primary" data-act="card-share">${ic('share', 'sm')} Compartilhar</button></div>
+        <p class="tiny muted">No story: tire ou escolha a foto, toque em Aa, segure e cole. A imagem vira um adesivo que você move e aumenta.</p>
+      </div>` };
+    }
     if (k === 'shareimg') {
       return { title: 'Imagem do check shape', body: `<div class="stack"><img class="shareimg" src="${UI.shareUrl || ''}" alt="Antes e depois do check shape"><p class="small">Toque e segure a imagem para salvar no celular.</p>${canDownload ? `<button class="btn primary" data-act="shape-download">${ic('download', 'sm')} Baixar imagem</button>` : ''}</div>` };
     }
@@ -1690,6 +1874,7 @@
   function closeSheet() {
     const was = UI.sheet && UI.sheet.kind;
     UI.sheet = null;
+    if (was === 'card' && UI.card) { if (UI.card.url) URL.revokeObjectURL(UI.card.url); UI.card = null; }
     if (was === 'invite') { UI.pending = null; if (UI.fresh) { openSheet('welcome'); return; } }
     if (was === 'welcome' && UI.fresh) { UI.fresh = false; cloudInit(); }
     render();
@@ -1918,6 +2103,10 @@ ${model}`;
     'shape-close': () => shapeClose(),
     'shape-done': () => { shapeClose(); setTab('evolucao'); },
     'shape-share': () => shareShape(),
+    'card-open': el => { const k = el.dataset.kind, d = el.dataset.date || UI.date; if (R && R.done) closeRun(); cardOpen(k, d); },
+    'card-style': el => { if (!UI.card) return; UI.card.style = el.dataset.v; S.settings.cardStyle = el.dataset.v; save(); renderSheet(); cardRender(); },
+    'card-copy': () => cardCopy(),
+    'card-share': () => cardShare(),
     'shape-ics': () => icsReminder(),
     'shape-download': () => { if (!UI.shareUrl) return; const a = document.createElement('a'); a.href = UI.shareUrl; a.download = UI.shareName || 'check-shape.jpg'; document.body.appendChild(a); a.click(); a.remove(); },
     'cmp-pose': el => { cmpState().pose = el.dataset.v; render(); },

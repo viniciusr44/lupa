@@ -740,3 +740,9 @@ label.iconbtn, label.btn { cursor: pointer; }
 .evalcard { border-left: 4px solid var(--wine); }
 .center-img { justify-self: center; }
 .rowx .input.grow { flex: 1; min-width: 0; }
+/* prévia do cartão do Instagram: xadrez atrás quando o fundo é transparente */
+.cardprev { border-radius: 16px; overflow: hidden; display: grid; place-items: center; min-height: 220px; background: #14070a; }
+.cardprev img { width: 100%; display: block; }
+.cardprev.clear { padding: 18px 10px; background: repeating-conic-gradient(#3a3a3a 0 25%, #2a2a2a 0 50%) 0 0 / 22px 22px; }
+.cardprev.clear.vinho { background: repeating-conic-gradient(#f1ecec 0 25%, #e2dcdc 0 50%) 0 0 / 22px 22px; }
+.runner .bottom > .btn:not(.main) { min-height: 52px; border-radius: 18px; background: rgba(255,255,255,.12); color: #fff; }
