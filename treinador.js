@@ -57,14 +57,10 @@
     return '';
   }
   function home() {
-    const link = `${appLink()}#treinador-${T.info.coach_code}`;
     const list = T.athletes.length
-      ? T.athletes.map(a => `<button class="card athlete" data-act="open-athlete" data-id="${a.id}"><span class="icotile wine">${esc((a.name || '?').slice(0, 1).toUpperCase())}</span><span class="txt"><b>${esc(a.name || 'Sem nome')}</b><span class="small muted">${a.photos_consent ? (a.last_photo ? `Último check shape em ${shortDate(a.last_photo)} · ${a.photo_days} ${Number(a.photo_days) === 1 ? 'mês' : 'meses'}` : 'Ainda sem fotos') : 'Fotos não liberadas pela aluna'}</span></span>${ic('right', 'sm')}</button>`).join('')
-      : `<article class="card empty"><img src="${MASCOT}" alt="" width="64" height="64"><h3>Nenhuma aluna ainda</h3><p class="small muted">Mande o link de cima pra aluna. Quando ela aceitar, aparece aqui.</p></article>`;
-    return `<article class="card stack" aria-label="Link para as alunas"><div class="between"><h3>Link para as alunas</h3><span class="codepill num">${esc(T.info.coach_code)}</span></div>
-        <p class="small muted">A aluna abre o link e aceita. Se ela usa a LUPA pela tela de início, passe só o código <b>${esc(T.info.coach_code)}</b> pra ela colocar em Ajustes, no campo Treinador.</p>
-        <div class="fields"><button class="btn primary" data-act="share-link" data-link="${esc(link)}">${ic('share', 'sm')} Compartilhar</button><button class="btn" data-act="copy-link" data-link="${esc(link)}">${ic('copy', 'sm')} Copiar link</button></div></article>
-      <div class="section-title"><h2>Alunas</h2><span class="aside">${T.athletes.length}</span></div>
+      ? T.athletes.map(a => `<button class="card athlete" data-act="open-athlete" data-id="${a.id}"><span class="icotile wine">${esc((a.name || '?').slice(0, 1).toUpperCase())}</span><span class="txt"><b>${esc(a.name || 'Sem nome')}</b><span class="small muted">${a.last_photo ? `Último check shape em ${shortDate(a.last_photo)} · ${a.photo_days} ${Number(a.photo_days) === 1 ? 'mês' : 'meses'}` : 'Aceitou, ainda sem fotos'}</span></span>${ic('right', 'sm')}</button>`).join('')
+      : `<article class="card empty"><img src="${MASCOT}" alt="" width="64" height="64"><h3>Nenhuma aluna ainda</h3><p class="small muted">Quando uma aluna aceitar salvar as fotos do check shape na nuvem, ela aparece aqui.</p></article>`;
+    return `<div class="section-title"><h2>Alunas</h2><span class="aside">${T.athletes.length}</span></div>
       <div class="stack g8">${list}</div>
       <details class="disc"><summary>${ic('info', 'sm')} Seu código de acesso</summary><div class="body"><p>Use para abrir este painel em outro aparelho. Não passe pra ninguém.</p><div class="codebox"><span class="tiny muted">Código de acesso</span><b class="num">${esc(NV.code())}</b><button class="btn sm" data-act="copy-code">${ic('copy', 'sm')} Copiar</button></div></div></details>`;
   }

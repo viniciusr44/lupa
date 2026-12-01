@@ -654,6 +654,7 @@
     parts.push(modeBlock(s));
     parts.push(`<div class="section-title"><h2>Refeições</h2><span class="aside">${st.mDone} de ${st.meals.length} marcadas</span></div>`);
     st.meals.forEach(m => parts.push(mealCard(s, t, m)));
+    parts.push(`<article class="card stack" aria-label="Atualizar a dieta"><div class="rowx"><span class="icotile wine">${ic('camera')}</span><div class="grow"><h3>Dieta nova?</h3><p class="small muted">Mande a foto ou a planilha da dieta pro Claude e cole a resposta aqui. O cardápio troca sozinho.</p></div></div><button class="btn" data-act="open" data-sheet="diet">${ic('upload', 'sm')} Atualizar a dieta</button>${S.dietBackup ? `<button class="linkbtn" data-act="diet-undo">${ic('undo', 'xs')} Voltar para a dieta anterior</button>` : ''}</article>`);
     parts.push(freeCard(s));
     parts.push(freeWeekCard(s));
     parts.push(disc('eq', 'swap', 'Equivalências rápidas', `<p>${esc(tips.carbs)}</p><p>${esc(tips.protein)}</p><p>${esc(tips.swaps)}</p>`));
@@ -1280,7 +1281,7 @@
           <p class="detail">Três fotos: frente, lado e costas. A cada mês o app pede as novas e mostra a comparação.</p>
           <ul class="tips">${SHAPE_TIPS.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
           <p class="detail small">${esc(privacyNote())}</p></div>
-        <div class="bottom">${window.LupaNuvem && shapeData().consent === undefined ? `<p class="consent">${esc(CONSENT_TEXT)}</p><div class="ctrls two"><button class="btn" data-act="consent-no">Agora não</button><button class="btn main" data-act="consent-yes">Aceito</button></div>` : `<button class="btn main block" data-act="shape-go">${ic('camera', 'sm')} Abrir a câmera</button>${fileBtn('btn block', `${ic('image', 'sm')} Escolher ou tirar pelo celular`)}`}</div>`;
+        <div class="bottom">${window.LupaNuvem && shapeData().consent === undefined ? `<p class="consent">${esc(CONSENT_TEXT)}</p><div class="ctrls two"><button class="btn" data-act="consent-no">Agora não</button><button class="btn main" data-act="consent-yes">Aceito salvar na nuvem</button></div>` : `<button class="btn main block" data-act="shape-go">${ic('camera', 'sm')} Abrir a câmera</button>${fileBtn('btn block', `${ic('image', 'sm')} Escolher ou tirar pelo celular`)}`}</div>`;
     } else if (SH.step === 'pose') {
       const ghostId = prevPhotoFor(pose.id, todayISO());
       let frame;
@@ -1408,7 +1409,6 @@
     const prof = ((await NV.select('profiles', `select=id,name,group_id,coach_id,photos_consent&id=eq.${uid}`)) || [])[0] || null;
     CL.profile = prof;
     CL.group = prof && prof.group_id ? (((await NV.select('groups', `select=id,name,invite_code&id=eq.${prof.group_id}`)) || [])[0] || null) : null;
-    CL.coach = prof && prof.coach_id ? await NV.rpc('my_coach') : null;
     CL.evals = {};
     ((await NV.select('evaluations', `select=day,text,updated_at&athlete_id=eq.${uid}`)) || []).forEach(e => { CL.evals[e.day] = e; });
     const want = shapeData().consent;
@@ -1489,15 +1489,13 @@
     const h = decodeURIComponent(location.hash.slice(1));
     let m = h.match(/^convite-([A-Z0-9]{6})$/i);
     if (m) return { kind: 'invite', code: m[1].toUpperCase() };
-    m = h.match(/^treinador-([A-Z0-9]{6})$/i);
-    if (m) return { kind: 'coach', code: m[1].toUpperCase() };
     return null;
   }
   function takeHashAction() {
     const act = hashAction();
     if (!act) return false;
     UI.pending = act; UI.inviteError = ''; UI.draft.name = UI.fresh ? '' : S.settings.name;
-    try { history.replaceState(null, '', act.kind === 'invite' ? '#grupo' : '#hoje'); } catch (e) { /* ok */ }
+    try { history.replaceState(null, '', '#grupo'); } catch (e) { /* ok */ }
     return true;
   }
   function evalCard(date) {
@@ -1539,8 +1537,8 @@
     return `<article class="card flat stack"><h3>Backup no servidor</h3><p class="small muted">${esc(status)}</p>
         ${acc ? `<div class="codebox"><span class="tiny muted">Seu código de recuperação</span><b class="num">${esc(NV.code())}</b><button class="btn sm" data-act="code-copy">${ic('copy', 'sm')} Copiar</button></div><p class="tiny muted">Guarde esse código (um print ou uma nota). Com ele você recupera tudo num celular novo. Não mostre pra ninguém.</p>` : ''}
         <button class="btn sm" data-act="open" data-sheet="recover">Já usei a LUPA em outro celular</button></article>
-      <article class="card flat stack"><h3>Fotos do check shape</h3><button class="tgl" role="switch" aria-checked="${!!consent}" data-act="consent-toggle">Salvar as fotos no servidor<span class="sw" aria-hidden="true"></span></button><p class="tiny muted">${esc(CONSENT_TEXT)} Desligando, as próximas fotos ficam só no celular e o treinador deixa de ver.</p></article>
-      <article class="card flat stack"><h3>Treinador</h3>${CL.coach ? `<p class="small">Treinador conectado: <b>${esc(CL.coach.name || 'sem nome')}</b>.</p><button class="btn sm ghost" data-act="confirm" data-what="coach-unlink">Desconectar o treinador</button>` : `<p class="small muted">Se o seu treinador te passou um código, coloque aqui.</p><div class="rowx"><input class="input grow" id="coach-code" data-field="draft.coach" data-norender placeholder="ex.: ABC123" maxlength="6" autocapitalize="characters" autocomplete="off" value="${esc(UI.draft.coach || '')}"><button class="btn" data-act="coach-connect">Conectar</button></div>`}</article>`;
+      <article class="card flat stack"><h3>Fotos do check shape na nuvem</h3><button class="tgl" role="switch" aria-checked="${!!consent}" data-act="consent-toggle">Aceito salvar na nuvem, com acesso do treinador<span class="sw" aria-hidden="true"></span></button><p class="tiny muted">${esc(CONSENT_TEXT)} Desligando, as próximas fotos ficam só no celular e o treinador deixa de ver.</p></article>
+`;
   }
 
   /* ---------- gavetas ---------- */
@@ -1610,13 +1608,14 @@
         ${UI.inviteError ? `<p class="status stop" role="alert">${ic('alert', 'sm')}<span>${esc(UI.inviteError)}</span></p>` : ''}
         <button class="btn primary" data-act="invite-join">Entrar no grupo</button></div>` };
     }
-    if (k === 'coachlink') {
-      const code = (UI.pending && UI.pending.code) || '';
-      return { title: 'Seu treinador', body: `<div class="stack"><p class="small">Seu treinador quer acompanhar o seu check shape na LUPA.</p>
-        ${UI.fresh ? `<p class="note">${ic('info', 'sm')}<span>Já usa a LUPA pela tela de início? Abra por lá e coloque o código <b>${esc(code)}</b> em Ajustes, no campo Treinador.</span></p><label class="field">Seu nome<input id="coach-name" data-field="draft.name" data-norender placeholder="Seu nome" autocomplete="given-name" value="${esc(UI.draft.name ?? '')}"></label>` : ''}
-        <article class="card flat"><p class="small"><b>${esc(CONSENT_TEXT)}</b></p></article>
-        ${UI.inviteError ? `<p class="status stop" role="alert">${ic('alert', 'sm')}<span>${esc(UI.inviteError)}</span></p>` : ''}
-        <div class="fields"><button class="btn" data-act="coach-no">Agora não</button><button class="btn primary" data-act="coach-yes">Aceito</button></div></div>` };
+    if (k === 'diet') {
+      return { title: 'Atualizar a dieta', body: `<div class="stack">
+        <ol class="steps small"><li>Toque em <b>Copiar pedido para o Claude</b>.</li><li>No Claude, cole o pedido e mande junto a foto ou a planilha da dieta.</li><li>Copie a resposta inteira e cole aqui embaixo.</li></ol>
+        <button class="btn" data-act="diet-prompt">${ic('copy', 'sm')} Copiar pedido para o Claude</button>
+        <label class="field">Resposta do Claude<textarea id="diet-json" class="input mono" data-field="draft.diet" data-norender rows="7" placeholder="Cole aqui o texto que começa com {">${esc(UI.draft.diet || '')}</textarea></label>
+        ${UI.dietError ? `<p class="status stop" role="alert">${ic('alert', 'sm')}<span>${esc(UI.dietError)}</span></p>` : ''}
+        <button class="btn primary" data-act="diet-apply">Atualizar a dieta</button>
+        <p class="tiny muted">Só a dieta muda. Treinos, corridas e registros continuam iguais, e dá pra voltar para a dieta anterior.</p></div>` };
     }
     if (k === 'points') {
       const today = dayPoints(todayISO());
@@ -1635,7 +1634,6 @@
         wipe: ['Apagar tudo?', 'Todos os registros somem deste aparelho e do servidor: checks, água, cargas, peso, canela, anotações e as fotos do check shape. Não dá para desfazer. Se quiser, copie um backup antes.', 'Apagar tudo'],
         'cycle-reset': ['Voltar ao ciclo original?', 'O app volta a usar o ciclo de 23/11 a 20/12. Os registros continuam guardados.', 'Voltar'],
         'shape-del': [`Apagar as fotos de ${UI.sheet.date ? shortDate(UI.sheet.date) : ''}?`, 'As três fotos desse dia somem deste celular. Não dá para desfazer.', 'Apagar'],
-        'coach-unlink': ['Desconectar o treinador?', 'Ele deixa de ver suas fotos do check shape. Dá pra conectar de novo com o código dele.', 'Desconectar'],
         'group-leave': ['Sair do grupo?', 'Você sai do ranking. Pode voltar com o mesmo convite.', 'Sair do grupo'],
         'water-reset': ['Zerar a água de hoje?', 'Só o registro de água deste dia é apagado.', 'Zerar']
       }[what] || ['Confirmar?', '', 'Confirmar'];
@@ -1685,14 +1683,14 @@
   function openSheet(kind, extra = {}) {
     UI.returnFocus = document.activeElement;
     UI.sheet = { kind, ...extra };
-    UI.cycleError = ''; UI.restoreError = '';
+    UI.cycleError = ''; UI.restoreError = ''; UI.dietError = '';
     renderSheet();
     const f = $('#sheet-root .mhead .iconbtn'); if (f) f.focus();
   }
   function closeSheet() {
     const was = UI.sheet && UI.sheet.kind;
     UI.sheet = null;
-    if (was === 'invite' || was === 'coachlink') { UI.pending = null; if (UI.fresh) { openSheet('welcome'); return; } }
+    if (was === 'invite') { UI.pending = null; if (UI.fresh) { openSheet('welcome'); return; } }
     if (was === 'welcome' && UI.fresh) { UI.fresh = false; cloudInit(); }
     render();
     const back = UI.returnFocus;
@@ -1770,6 +1768,46 @@
     if (!Array.isArray(o.runs) || !o.runs.length) errs.push('"runs" precisa ter as corridas de cada semana');
     if (Array.isArray(o.days) && o.days.some(d => !['A', 'B', 'C'].includes(d.type))) errs.push('cada dia precisa de "type" A, B ou C');
     return errs.length ? `Não deu para carregar: ${errs.join('; ')}.` : '';
+  }
+  function dietModel() { const p = P(); return { dayTypes: p.dayTypes, menus: p.menus, options: p.options, plateBase: p.plateBase, recipes: p.recipes }; }
+  function dietPrompt() {
+    return `Vou te mandar a minha dieta nova (foto ou planilha). Transforme ela no formato do meu app LUPA.
+
+Regras:
+1. Responda só com um JSON válido, sem nenhum texto antes ou depois.
+2. Use exatamente a mesma estrutura do modelo abaixo, com os mesmos nomes de campo.
+3. "dayTypes": a meta de cada tipo de dia (A dia leve, B força sem corrida, C dia de corrida), com desc, kcal, p (proteína em g), c (carboidrato em g) e g (gordura em g).
+4. "menus": as refeições de cada tipo de dia (A, B e C). Cada refeição tem id (m1, m2...), time (Manhã, Almoço, Lanche, Jantar ou Extra), name, foods (os alimentos com as quantidades), p, c, g e kcal.
+5. "options": as opções de troca de cada refeição, com group breakfast (café da manhã), plate (prato completo), snack (lanche), dinner (jantar) ou extra.
+6. Se a dieta nova não separa por tipo de dia, repita as mesmas refeições e metas em A, B e C.
+7. Se a dieta não traz proteína, carboidrato, gordura ou calorias, calcule pelos alimentos e quantidades.
+8. O que não aparece na dieta nova, mantenha igual ao modelo.
+
+Modelo (dieta atual):
+${JSON.stringify(dietModel(), null, 1)}`;
+  }
+  function validateDiet(o) {
+    if (!o || typeof o !== 'object') return 'O texto colado não é um JSON válido. Copie a resposta inteira do Claude, do { até o }.';
+    const errs = [];
+    ['A', 'B', 'C'].forEach(t => {
+      const d = o.dayTypes && o.dayTypes[t];
+      if (!d || !(Number(d.kcal) > 0)) errs.push(`falta a meta de calorias do Dia ${t}`);
+      const m = o.menus && o.menus[t];
+      if (!Array.isArray(m) || !m.length) errs.push(`falta o cardápio do Dia ${t}`);
+      else if (m.some(x => !x || !x.name)) errs.push(`tem refeição sem nome no Dia ${t}`);
+    });
+    return errs.length ? `Não deu para atualizar: ${errs.join('; ')}.` : '';
+  }
+  function cleanDiet(o) {
+    const n = v => Math.max(0, Math.round(Number(v) || 0));
+    const menus = {}, dayTypes = {};
+    ['A', 'B', 'C'].forEach(t => {
+      menus[t] = o.menus[t].map((m, i) => ({ id: String(m.id || `m${i + 1}`), time: String(m.time || 'Extra'), name: String(m.name), foods: String(m.foods || ''), p: n(m.p), c: n(m.c), g: n(m.g), kcal: n(m.kcal) }));
+      const d = o.dayTypes[t];
+      dayTypes[t] = { desc: String(d.desc || (P().dayTypes[t] || {}).desc || ''), kcal: n(d.kcal), p: n(d.p), c: n(d.c), g: n(d.g) };
+    });
+    const options = Array.isArray(o.options) ? o.options.filter(x => x && x.label && x.group).map((x, i) => ({ id: String(x.id || `opt-${i + 1}`), group: String(x.group), label: String(x.label), foods: String(x.foods || ''), p: n(x.p), c: n(x.c), g: n(x.g), kcal: n(x.kcal), note: String(x.note || '') })) : null;
+    return { dayTypes, menus, options };
   }
   function cyclePrompt() {
     const model = JSON.stringify(P(), null, 1);
@@ -1885,26 +1923,26 @@ ${model}`;
     'cmp-pose': el => { cmpState().pose = el.dataset.v; render(); },
     'cmp-mode': el => { cmpState().mode = el.dataset.v; render(); },
     'install-hide': () => { S.settings.installHidden = true; save(); render(); },
+    'diet-prompt': async () => { const ok = await copyText(dietPrompt()); toast(ok ? 'Pedido copiado. Cole no Claude junto com a foto da dieta.' : 'Não deu para copiar aqui.'); },
+    'diet-apply': () => {
+      const o = parsePasted(UI.draft.diet), err = validateDiet(o);
+      if (err) { UI.dietError = err; renderSheet(); return; }
+      const c = cleanDiet(o), base = JSON.parse(JSON.stringify(P()));
+      S.dietBackup = { at: todayISO(), dayTypes: base.dayTypes, menus: base.menus, options: base.options, plateBase: base.plateBase, recipes: base.recipes };
+      S.plan = { ...base, dayTypes: c.dayTypes, menus: c.menus, options: c.options || base.options, plateBase: typeof o.plateBase === 'string' ? o.plateBase : base.plateBase, recipes: Array.isArray(o.recipes) ? o.recipes : base.recipes };
+      UI.draft.diet = ''; UI.dietError = ''; save(); UI.sheet = null; render(); toast('Dieta atualizada');
+    },
+    'diet-undo': () => {
+      const b = S.dietBackup;
+      if (!b) return;
+      S.plan = { ...JSON.parse(JSON.stringify(P())), dayTypes: b.dayTypes, menus: b.menus, options: b.options, plateBase: b.plateBase, recipes: b.recipes };
+      delete S.dietBackup; save(); render(); toast('Voltou para a dieta anterior');
+    },
     'cloud-retry': () => { CL.error = ''; render(); cloudInit(); },
     'consent-yes': () => { setConsent(true); renderShape(); },
     'consent-no': () => { setConsent(false); renderShape(); },
     'consent-toggle': () => { setConsent(!shapeData().consent); render(); },
     'code-copy': async () => { const ok = await copyText(NV ? NV.code() : ''); toast(ok ? 'Código copiado. Guarde numa nota.' : 'Não deu para copiar. Tire um print da tela.'); },
-    'coach-connect': () => { const code = String(UI.draft.coach || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 6) { toast('O código do treinador tem 6 letras e números.'); return; } UI.pending = { kind: 'coach', code }; UI.inviteError = ''; UI.sheet = null; openSheet('coachlink'); },
-    'coach-no': () => { UI.pending = null; closeSheet(); },
-    'coach-yes': async () => {
-      const code = UI.pending && UI.pending.code;
-      if (!code || !NV) return;
-      try {
-        if (UI.fresh) { S.settings.name = String(UI.draft.name || '').trim(); save(); UI.fresh = false; }
-        await ensureAccount(S.settings.name);
-        const r = await NV.rpc('link_coach', { code });
-        await setConsent(true, true);
-        UI.pending = null; UI.sheet = null; UI.draft.coach = '';
-        await cloudRefresh(); render();
-        toast(`Pronto: ${(r && r.coach_name) || 'seu treinador'} acompanha seu check shape`);
-      } catch (e) { UI.inviteError = /não encontrado/.test(e.message) ? 'Código de treinador não encontrado. Confira com ele.' : 'Sem conexão agora. Tente de novo.'; renderSheet(); }
-    },
     'invite-join': async () => {
       const code = UI.pending && UI.pending.code, name = String(UI.draft.name ?? '').trim();
       if (!code || !NV) return;
@@ -1961,7 +1999,6 @@ ${model}`;
       if (what === 'shape-del') { const sd = shapeData(), sess = sd.sessions.find(x => x.date === UI.sheet.date); if (sess) { cloudForgetPhotos(Object.values(sess.photos || {}), sess.date); Object.values(sess.photos || {}).forEach(id => { photoDel(id).catch(() => {}); const u = PHOTO_URLS.get(id); if (u) { URL.revokeObjectURL(u); PHOTO_URLS.delete(id); } }); sd.sessions = sd.sessions.filter(x => x !== sess); save(); UI.collage = null; toast('Fotos apagadas'); } }
       if (what === 'cycle-reset') { S.plan = null; save(); toast('Ciclo original de volta'); }
       if (what === 'water-reset') { dayW(UI.date).water = []; save(); }
-      if (what === 'coach-unlink' && NV) NV.rpc('unlink_coach').then(() => { CL.coach = null; render(); toast('Treinador desconectado'); }).catch(() => toast('Sem conexão agora. Tente de novo.'));
       if (what === 'group-leave' && NV) NV.rpc('leave_group').then(() => { CL.group = null; CL.ranking = null; render(); toast('Você saiu do grupo'); }).catch(() => toast('Sem conexão agora. Tente de novo.'));
       closeSheet();
     },
@@ -2043,7 +2080,7 @@ ${model}`;
     if (R && R.done) closeRun();
   });
   window.addEventListener('hashchange', () => {
-    if (takeHashAction()) { setTab(location.hash.slice(1)); openSheet(UI.pending.kind === 'invite' ? 'invite' : 'coachlink'); return; }
+    if (takeHashAction()) { setTab(location.hash.slice(1)); openSheet('invite'); return; }
     const t = location.hash.slice(1); if (VIEWS[t] && t !== UI.tab) setTab(t);
   });
   document.addEventListener('visibilitychange', () => {
@@ -2068,7 +2105,7 @@ ${model}`;
   const startTab = location.hash.slice(1);
   UI.tab = VIEWS[startTab] ? startTab : 'hoje';
   render();
-  if (hadAction) openSheet(UI.pending.kind === 'invite' ? 'invite' : 'coachlink');
+  if (hadAction) openSheet('invite');
   else if (UI.fresh) openSheet('welcome');
   cloudInit();
   window.addEventListener('online', () => cloudInit());
