@@ -1118,11 +1118,16 @@
     openSheet('shareimg');
   }
   /* ---------- CARTÃO PARA O INSTAGRAM (igual ao do Strava): treino ou corrida em PNG ---------- */
-  const CARD_STYLES = [
-    { id: 'branco', label: 'Branco', hint: 'Fundo transparente. Cole em cima de uma foto escura.' },
-    { id: 'vinho', label: 'Vinho', hint: 'Fundo transparente. Cole em cima de uma foto clara.' },
+  /* modelos: os 3 que a Paula marcou no Strava (borda, lista, coluna), a linha de números e o cartão com fundo */
+  const CARD_MODELS = [
+    { id: 'borda', label: 'Borda', hint: 'Os dados correm pela borda e o meio da foto fica livre.' },
+    { id: 'lista', label: 'Lista', hint: 'Lista pequena no canto, com pontilhado.' },
+    { id: 'coluna', label: 'Coluna', hint: 'Um dado embaixo do outro, no meio.' },
+    { id: 'linha', label: 'Linha', hint: 'Os números lado a lado.' },
     { id: 'cartao', label: 'Cartão', hint: 'Com fundo, pronto para o feed ou o story.' }
   ];
+  const CARD_CORES = [{ id: 'branco', label: 'Branco' }, { id: 'vinho', label: 'Vinho' }];
+  const LOBO = 'lobo.png';
   const paceNum = p => { const m = String(p || '').match(/\d:\d{2}\s*[–-]\s*\d:\d{2}\s*\/km|\d:\d{2}\s*\/km/); return m ? m[0].replace(/\s+/g, '') : ''; };
   function cardData(kind, s) {
     const d = parseISO(s), quando = `${d.getDate()} de ${MONTHS[d.getMonth()]}`;
@@ -1130,10 +1135,14 @@
       const r = runFor(s); if (!r) return null;
       const segs = runSegments(r);
       const corre = segs ? segs.filter(x => x.type !== 'walk').reduce((a, x) => a + x.sec, 0) : 0;
-      const stats = r.kind === 'noimpact' ? [['Atividade', 'sem impacto']] : [[`${r.total}`, 'minutos'], [`${fmt1(r.km)}`, 'km estimados']];
       const pace = paceNum(r.pace);
+      if (r.kind === 'noimpact') return { kind, eyebrow: `Corrida · ${quando}`, title: r.session, stats: [['sem impacto', 'atividade']], rows: [['Atividade', 'sem impacto']], segs: null };
+      const stats = [[`${r.total}`, 'minutos'], [`${fmt1(r.km)}`, 'km estimados']];
       if (pace) stats.push([pace.replace('/km', ''), 'ritmo /km']); else if (corre) stats.push([`${Math.round(corre / 60)}`, 'min correndo']);
-      return { kind, eyebrow: `Corrida · ${quando}`, title: r.session, stats, segs };
+      const rows = [['Tempo', `${r.total} min`], ['Distância', `${fmt1(r.km)} km (est.)`]];
+      if (pace) rows.push(['Ritmo', pace.replace('/km', ' /km')]);
+      if (corre) rows.push(['Correndo', `${Math.round(corre / 60)} min`]);
+      return { kind, eyebrow: `Corrida · ${quando}`, title: r.session, stats, rows, segs };
     }
     const st = dayStats(s); if (!st.exDone) return null;
     const w = weekOf(s), k = keyOf(s), feitos = st.ex.filter(e => (day(s).checks || {})[`ex:${e.id}`]);
@@ -1144,144 +1153,197 @@
       if (load > 0 && reps > 0 && n) volume += load * reps * n;
       return [e.name, `${e.sets ? `${e.sets}×${e.reps}` : e.reps}${load > 0 ? ` · ${fmt1(load)} kg` : ''}`];
     });
-    const stats = [[`${st.exDone}${st.exDone < st.ex.length ? `/${st.ex.length}` : ''}`, 'exercícios'], [`${series}`, 'séries']];
-    if (volume > 0) stats.push([volume >= 1000 ? `${fmt1(volume / 1000)} t` : `${fmt(Math.round(volume))}`, volume >= 1000 ? 'levantadas' : 'kg levantados']);
-    else stats.push([`+${st.exDone === st.ex.length ? POINTS.workout : 0}`, 'pontos']);
-    return { kind, eyebrow: `Treino · ${quando}`, title: stripEmoji(planDay(s).focus) || 'Treino', stats, list };
+    const ex = `${st.exDone}${st.exDone < st.ex.length ? `/${st.ex.length}` : ''}`;
+    const vol = volume >= 1000 ? `${fmt1(volume / 1000)} t` : `${fmt(Math.round(volume))} kg`;
+    const stats = [[ex, 'exercícios'], [`${series}`, 'séries']];
+    const rows = [['Exercícios', ex], ['Séries', `${series}`]];
+    if (volume > 0) { stats.push([volume >= 1000 ? `${fmt1(volume / 1000)} t` : fmt(Math.round(volume)), volume >= 1000 ? 'levantadas' : 'kg levantados']); rows.push(['Volume', vol]); }
+    else if (st.exDone === st.ex.length) { stats.push([`+${POINTS.workout}`, 'pontos']); rows.push(['Pontos', `+${POINTS.workout}`]); }
+    return { kind, eyebrow: `Treino · ${quando}`, title: stripEmoji(planDay(s).focus) || 'Treino', stats, rows, list };
   }
   /* escreve o texto encolhendo a fonte até caber na largura */
   function fitText(g, text, x, y, maxW, size, weight, family) {
     let f = size;
-    do { g.font = `${weight} ${f}px ${family}`; f -= 2; } while (g.measureText(text).width > maxW && f > 20);
+    do { g.font = `${weight} ${f}px ${family}`; f -= 2; } while (g.measureText(text).width > maxW && f > 16);
     g.fillText(text, x, y);
   }
-  async function buildCard(data, style) {
+  let loboImg = null;
+  async function lobo() { if (!loboImg) loboImg = imgFromURL(LOBO).catch(() => imgFromURL(MASCOT)); return loboImg; }
+  async function buildCard(data, model, cor) {
     const DISP = '"Space Grotesk", system-ui, sans-serif', BODY = '"DM Sans", system-ui, sans-serif';
     try { await Promise.all(['700 80px "Space Grotesk"', '500 30px "DM Sans"', '700 30px "DM Sans"'].map(f => document.fonts.load(f))); } catch (e) { /* segue com a fonte do sistema */ }
-    const solid = style === 'cartao', W = 1080;
+    const solid = model === 'cartao', W = 1080;
+    if (solid) cor = 'branco';
     const list = solid && data.list ? data.list.slice(0, 7) : [];
-    const H = solid ? 1350 : (data.segs ? 760 : 700);
+    const H = solid ? 1350 : model === 'linha' ? (data.segs ? 640 : 580) : 1920;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const g = c.getContext('2d');
-    const ink = style === 'vinho' ? '#5c1620' : '#ffffff', soft = style === 'vinho' ? 'rgba(92,22,32,.78)' : 'rgba(255,255,255,.82)';
+    const ink = cor === 'vinho' ? '#5c1620' : '#ffffff', soft = cor === 'vinho' ? 'rgba(92,22,32,.72)' : 'rgba(255,255,255,.8)';
+    const wolf = await lobo().catch(() => null);
+    /* sombra leve no branco para ler em cima de qualquer foto */
+    const shadow = on => { if (cor === 'branco' && !solid && on) { g.shadowColor = 'rgba(0,0,0,.32)'; g.shadowBlur = 14; g.shadowOffsetY = 1; } else { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; } };
+    const drawWolf = (x, y, h) => { if (!wolf) return 0; const w = h * wolf.naturalWidth / wolf.naturalHeight; g.drawImage(wolf, x, y, w, h); return w; };
+    /* marca: lobinho e LUPA */
+    const marca = (x, y, h, size, align = 'left') => {
+      g.font = `700 ${size}px ${DISP}`;
+      const tw = g.measureText('LUPA').width, ww = wolf ? h * wolf.naturalWidth / wolf.naturalHeight : 0, gap = h * .22;
+      const x0 = align === 'center' ? x - (ww + gap + tw) / 2 : x;
+      drawWolf(x0, y, h);
+      g.textAlign = 'left'; g.fillStyle = ink; g.fillText('LUPA', x0 + ww + gap, y + h / 2 + size * .36);
+    };
+    const eyebrow = data.eyebrow.toUpperCase().split('').join(String.fromCharCode(8202));
+    const segBar = (gg, x, y, bw, h) => {
+      const total = data.segs.reduce((a, s) => a + s.sec, 0), gap = 5, free = bw - gap * (data.segs.length - 1);
+      data.segs.forEach(sg => {
+        const w = Math.max(4, free * sg.sec / total);
+        gg.fillStyle = sg.type === 'walk' ? (cor === 'vinho' ? 'rgba(92,22,32,.3)' : 'rgba(255,255,255,.42)') : sg.type === 'mod' ? '#f2c94c' : ink;
+        roundRect(gg, x, y, w, h, h / 2.5); gg.fill(); x += w + gap;
+      });
+    };
+    const pad = 72;
+
     if (solid) {
       const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#5c1620'); bg.addColorStop(1, '#14070a');
       g.fillStyle = bg; g.fillRect(0, 0, W, H);
       const glow = g.createRadialGradient(W * .85, 120, 0, W * .85, 120, 700); glow.addColorStop(0, 'rgba(220,70,80,.35)'); glow.addColorStop(1, 'rgba(220,70,80,0)');
       g.fillStyle = glow; g.fillRect(0, 0, W, H);
-    }
-    /* sombra leve no adesivo branco para ler em cima de qualquer foto */
-    const shadow = (on, gg = g) => { const g = gg; if (style === 'branco' && on) { g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 18; g.shadowOffsetY = 2; } else { g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0; } };
-    const pad = 72;
-    let y = solid ? 150 : 110;
-    shadow(true);
-    g.textAlign = solid ? 'left' : 'center';
-    const cx = solid ? pad : W / 2;
-    g.fillStyle = soft; g.font = `700 34px ${BODY}`;
-    const eb = data.eyebrow.toUpperCase().split('').join(String.fromCharCode(8202));
-    g.fillText(eb, cx, y);
-    y += solid ? 96 : 92;
-    g.fillStyle = ink; fitText(g, data.title, cx, y, W - pad * 2 - (solid ? 150 : 0), solid ? 84 : 78, 700, DISP);
-    /* corpo: números grandes (como no Strava), a corrida em blocos e a lista; no cartão fica centralizado */
-    const body = (g, y) => {
-      const n = data.stats.length, colW = (W - pad * 2) / n, big = solid ? 136 : 104;
-      y += solid ? big : 160;
-      data.stats.forEach(([v, l], i) => {
-        const x = solid ? pad + i * colW : pad + colW * i + colW / 2;
-        g.textAlign = solid ? 'left' : 'center';
-        g.fillStyle = ink; fitText(g, v, x, y, colW - 24, big, 700, DISP);
-        g.fillStyle = soft; g.font = `500 32px ${BODY}`; g.fillText(l, x, y + 52);
-      });
-      y += 52;
-      if (data.segs) {
-        y += 64;
-        const total = data.segs.reduce((a, x) => a + x.sec, 0), bw = W - pad * 2, gap = 6, h = solid ? 34 : 26;
-        let x = pad;
-        const free = bw - gap * (data.segs.length - 1);
-        shadow(style === 'branco', g);
-        data.segs.forEach(sg => {
-          const w = Math.max(4, free * sg.sec / total);
-          g.fillStyle = sg.type === 'walk' ? (style === 'vinho' ? 'rgba(92,22,32,.35)' : 'rgba(255,255,255,.45)') : sg.type === 'mod' ? '#f2c94c' : (style === 'vinho' ? '#5c1620' : '#ffffff');
-          roundRect(g, x, y, w, h, 8); g.fill(); x += w + gap;
+      g.textAlign = 'left'; g.fillStyle = soft; g.font = `700 30px ${BODY}`; g.fillText(eyebrow, pad, 150);
+      g.fillStyle = ink; fitText(g, data.title, pad, 226, W - pad * 2 - 140, 66, 700, DISP);
+      drawWolf(W - pad - 112, 84, 112);
+      /* corpo centralizado: números, blocos da corrida e lista */
+      const body = (gg, y) => {
+        const n = data.stats.length, colW = (W - pad * 2) / n;
+        y += 92;
+        data.stats.forEach(([v, l], i) => {
+          const x = pad + i * colW;
+          gg.textAlign = 'left'; gg.fillStyle = ink; fitText(gg, v, x, y, colW - 28, 92, 700, DISP);
+          gg.fillStyle = soft; gg.font = `500 28px ${BODY}`; gg.fillText(l, x, y + 46);
         });
-        y += h;
-        if (solid) {
-          y += 56; g.textAlign = 'left'; g.font = `500 28px ${BODY}`;
-          let lx = pad;
-          [['rgba(255,255,255,.45)', 'caminhada'], ['#ffffff', 'corrida leve'], ...(data.segs.some(x => x.type === 'mod') ? [['#f2c94c', 'moderado']] : [])].forEach(([cor, t]) => {
-            g.fillStyle = cor; roundRect(g, lx, y - 20, 22, 22, 6); g.fill();
-            g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(t, lx + 34, y); lx += 34 + g.measureText(t).width + 40;
+        y += 46;
+        if (data.segs) {
+          y += 60; segBar(gg, pad, y, W - pad * 2, 26); y += 26;
+          y += 52; gg.font = `500 26px ${BODY}`; let lx = pad;
+          [['rgba(255,255,255,.42)', 'caminhada'], ['#ffffff', 'corrida leve'], ...(data.segs.some(x => x.type === 'mod') ? [['#f2c94c', 'moderado']] : [])].forEach(([cc, t]) => {
+            gg.fillStyle = cc; roundRect(gg, lx, y - 19, 20, 20, 6); gg.fill();
+            gg.fillStyle = 'rgba(255,255,255,.72)'; gg.fillText(t, lx + 32, y); lx += 32 + gg.measureText(t).width + 36;
           });
         }
-        shadow(false, g);
-      }
-      if (list.length) {
-        y += 110;
-        g.textAlign = 'left';
-        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(pad, y - 62, W - pad * 2, 2);
-        list.forEach(([nm, det], i) => {
-          if (i) y += 66;
-          g.fillStyle = '#ffffff'; fitText(g, nm, pad, y, W - pad * 2 - 300, 36, 700, BODY);
-          g.textAlign = 'right'; g.fillStyle = 'rgba(255,255,255,.75)'; g.font = `500 32px ${BODY}`; g.fillText(det, W - pad, y); g.textAlign = 'left';
-        });
-        if (data.list.length > list.length) { y += 60; g.fillStyle = 'rgba(255,255,255,.6)'; g.font = `500 28px ${BODY}`; g.fillText(`e mais ${data.list.length - list.length}`, pad, y); }
-      }
-      return y;
-    };
-    if (solid) {
-      const tmp = document.createElement('canvas'); tmp.width = W; tmp.height = H;
-      const fim = body(tmp.getContext('2d'), 0), top = 330, base = H - 190;
+        if (list.length) {
+          y += 100; gg.fillStyle = 'rgba(255,255,255,.14)'; gg.fillRect(pad, y - 56, W - pad * 2, 2);
+          list.forEach(([nm, det], i) => {
+            if (i) y += 60;
+            gg.textAlign = 'left'; gg.fillStyle = '#ffffff'; fitText(gg, nm, pad, y, W - pad * 2 - 300, 32, 700, BODY);
+            gg.textAlign = 'right'; gg.fillStyle = 'rgba(255,255,255,.72)'; gg.font = `500 29px ${BODY}`; gg.fillText(det, W - pad, y);
+          });
+          if (data.list.length > list.length) { y += 56; gg.textAlign = 'left'; gg.fillStyle = 'rgba(255,255,255,.55)'; gg.font = `500 26px ${BODY}`; gg.fillText(`e mais ${data.list.length - list.length}`, pad, y); }
+        }
+        return y;
+      };
+      /* mede numa tela de rascunho e desenha no meio */
+      const fim = body(document.createElement('canvas').getContext('2d'), 0);
+      const top = 300, base = H - 170;
       body(g, Math.max(top, top + (base - top - fim) / 2));
-    } else body(g, y);
-    /* assinatura: mascote e LUPA */
-    let logo = null;
-    try { logo = await imgFromURL(MASCOT); } catch (e) { /* sem logo */ }
-    const L = solid ? 120 : 84;
-    const ly = solid ? 96 : H - 130, lx = solid ? W - pad - L : W / 2 - L / 2 - 90;
-    if (logo) { g.save(); g.beginPath(); g.arc(lx + L / 2, ly + L / 2, L / 2, 0, Math.PI * 2); g.clip(); g.drawImage(logo, lx, ly, L, L); g.restore(); }
-    if (solid) {
-      g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = `700 44px ${DISP}`; g.fillText('LUPA', pad, H - 80);
-      g.fillStyle = 'rgba(255,255,255,.7)'; g.font = `500 30px ${BODY}`; g.fillText(S.settings.name ? `${S.settings.name} · treino, corrida e dieta` : 'treino, corrida e dieta', pad + 140, H - 82);
-    } else {
+      g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.font = `700 40px ${DISP}`; g.fillText('LUPA', pad, H - 78);
+      g.fillStyle = 'rgba(255,255,255,.65)'; g.font = `500 27px ${BODY}`; g.fillText(S.settings.name ? `${S.settings.name} · treino, corrida e dieta` : 'treino, corrida e dieta', pad + 128, H - 80);
+    } else if (model === 'linha') {
+      shadow(true); g.textAlign = 'center';
+      g.fillStyle = soft; g.font = `700 28px ${BODY}`; g.fillText(eyebrow, W / 2, 96);
+      g.fillStyle = ink; fitText(g, data.title, W / 2, 166, W - pad * 2, 56, 700, DISP);
+      const n = data.stats.length, colW = (W - pad * 2) / n;
+      let y = 292;
+      data.stats.forEach(([v, l], i) => {
+        const x = pad + colW * i + colW / 2;
+        g.textAlign = 'center'; g.fillStyle = ink; fitText(g, v, x, y, colW - 24, 76, 700, DISP);
+        g.fillStyle = soft; g.font = `500 27px ${BODY}`; g.fillText(l, x, y + 44);
+      });
+      y += 44;
+      if (data.segs) { y += 50; segBar(g, pad + 60, y, W - pad * 2 - 120, 18); y += 18; }
+      marca(W / 2, H - 112, 64, 40, 'center');
+    } else if (model === 'borda') {
+      /* como o Strava: lobinho no alto e os dados escritos de lado, na borda direita */
       shadow(true);
-      g.textAlign = 'left'; g.fillStyle = ink; g.font = `700 54px ${DISP}`; g.fillText('LUPA', lx + L + 22, ly + L / 2 + 19);
-      shadow(false);
+      marca(pad, 96, 62, 38);
+      g.textAlign = 'left'; g.fillStyle = soft; g.font = `600 26px ${BODY}`; g.fillText(`${data.title} · ${data.eyebrow.split(' · ')[1]}`, pad, 206);
+      const rows = data.rows.slice(0, 4), x = W - 64, y0 = 1780, y1 = 240, step = (y0 - y1) / rows.length;
+      rows.forEach(([l, v], i) => {
+        g.save(); g.translate(x, y0 - i * step); g.rotate(-Math.PI / 2);
+        g.textAlign = 'left'; g.fillStyle = soft; g.font = `500 24px ${BODY}`; g.fillText(l, 0, -50);
+        g.fillStyle = ink; g.font = `700 38px ${DISP}`; g.fillText(v, 0, -8);
+        g.restore();
+      });
+    } else if (model === 'lista') {
+      /* lista pequena no canto de baixo, com pontilhado entre o nome e o valor */
+      shadow(true);
+      const rows = data.rows, lh = 50, bw = 600, x = pad;
+      let y = H - 150 - rows.length * lh;
+      marca(x, y - 196, 56, 34);
+      g.textAlign = 'left'; g.fillStyle = ink; fitText(g, data.title, x, y - 82, bw, 36, 700, DISP);
+      g.fillStyle = soft; g.font = `600 22px ${BODY}`; g.fillText(eyebrow, x, y - 36);
+      rows.forEach(([l, v]) => {
+        y += lh;
+        g.font = `500 27px ${BODY}`; g.textAlign = 'left'; g.fillStyle = ink; g.fillText(l, x, y);
+        const lw = g.measureText(l).width;
+        g.textAlign = 'right'; g.font = `600 27px ${BODY}`; g.fillText(v, x + bw, y);
+        const vw = g.measureText(v).width;
+        g.fillStyle = soft; g.font = `500 27px ${BODY}`; g.textAlign = 'left';
+        const dot = g.measureText('·').width + 3; let dx = x + lw + 12;
+        while (dx < x + bw - vw - 12) { g.fillText('·', dx, y); dx += dot; }
+      });
+    } else {
+      /* coluna: um dado embaixo do outro, no meio */
+      shadow(true); g.textAlign = 'center';
+      const rows = data.rows, blk = 124, total = 230 + rows.length * blk;
+      let y = (H - total) / 2;
+      marca(W / 2, y, 62, 38, 'center');
+      g.textAlign = 'center';
+      y += 128; g.fillStyle = soft; g.font = `600 24px ${BODY}`; g.fillText(eyebrow, W / 2, y);
+      y += 44; g.fillStyle = ink; fitText(g, data.title, W / 2, y, W - pad * 4, 40, 700, DISP);
+      rows.forEach(([l, v]) => {
+        y += blk;
+        g.textAlign = 'center'; g.fillStyle = soft; g.font = `500 25px ${BODY}`; g.fillText(l, W / 2, y - 46);
+        g.fillStyle = ink; g.font = `700 46px ${DISP}`; g.fillText(v, W / 2, y + 6);
+      });
     }
+    shadow(false);
     return new Promise(res => c.toBlob(b => res(b), 'image/png'));
   }
+  const cardKey = (m, cor) => (m === 'cartao' ? 'cartao' : `${m}-${cor}`);
   function cardOpen(kind, s) {
     const data = cardData(kind, s);
     if (!data) { toast(kind === 'corrida' ? 'Marque a corrida como feita primeiro.' : 'Marque pelo menos um exercício primeiro.'); return; }
-    UI.card = { kind, date: s, style: (S.settings.cardStyle && CARD_STYLES.some(x => x.id === S.settings.cardStyle)) ? S.settings.cardStyle : 'branco', data, cache: {} };
+    const model = CARD_MODELS.some(x => x.id === S.settings.cardModel) ? S.settings.cardModel : 'borda';
+    const cor = CARD_CORES.some(x => x.id === S.settings.cardCor) ? S.settings.cardCor : 'branco';
+    UI.card = { kind, date: s, model, cor, data, cache: {} };
     openSheet('card');
     cardRender();
   }
-  function cardBlob(style) {
+  function cardBlob(model, cor) {
     const C = UI.card; if (!C) return Promise.reject(new Error('sem cartão'));
-    if (!C.cache[style]) C.cache[style] = buildCard(C.data, style);
-    return C.cache[style];
+    model = model || C.model; cor = cor || C.cor;
+    const k = cardKey(model, cor);
+    if (!C.cache[k]) C.cache[k] = buildCard(C.data, model, cor);
+    return C.cache[k];
   }
   async function cardRender() {
     const C = UI.card; if (!C) return;
-    const style = C.style, blob = await cardBlob(style).catch(() => null);
-    if (!UI.card || UI.card.style !== style || !blob) return;
+    const k = cardKey(C.model, C.cor), blob = await cardBlob().catch(() => null);
+    if (!UI.card || cardKey(UI.card.model, UI.card.cor) !== k || !blob) return;
     if (C.url) URL.revokeObjectURL(C.url);
     C.url = URL.createObjectURL(blob);
-    const im = $('#card-img'); if (im) { im.src = C.url; im.closest('.cardprev').classList.toggle('clear', style !== 'cartao'); im.closest('.cardprev').classList.toggle('vinho', style === 'vinho'); }
-    CARD_STYLES.forEach(x => cardBlob(x.id).catch(() => {}));
+    const im = $('#card-img'); if (im) im.src = C.url;
   }
-  const cardName = () => `lupa-${UI.card.kind}-${UI.card.date}-${UI.card.style}.png`;
+  const cardName = () => `lupa-${UI.card.kind}-${UI.card.date}-${cardKey(UI.card.model, UI.card.cor)}.png`;
   async function cardCopy() {
     const C = UI.card; if (!C) return;
     try {
       if (!window.ClipboardItem || !navigator.clipboard || !navigator.clipboard.write) throw new Error('sem suporte');
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardBlob(C.style) })]);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardBlob() })]);
       toast('Copiado. No story, toque em Aa e cole.');
     } catch (e) { toast('Não deu para copiar aqui. Use Compartilhar.'); }
   }
   async function cardShare() {
     const C = UI.card; if (!C) return;
-    const blob = await cardBlob(C.style).catch(() => null);
+    const blob = await cardBlob().catch(() => null);
     if (!blob) { toast('Não deu para montar a imagem.'); return; }
     const file = new File([blob], cardName(), { type: 'image/png' });
     try {
@@ -1755,11 +1817,12 @@
       </div>` };
     }
     if (k === 'card') {
-      const C = UI.card || {}, cur = CARD_STYLES.find(x => x.id === C.style) || CARD_STYLES[0];
+      const C = UI.card || {}, cur = CARD_MODELS.find(x => x.id === C.model) || CARD_MODELS[0];
       return { title: C.kind === 'corrida' ? 'Compartilhar corrida' : 'Compartilhar treino', body: `<div class="stack">
-        <div class="cardprev ${cur.id !== 'cartao' ? 'clear' : ''} ${cur.id === 'vinho' ? 'vinho' : ''}"><img id="card-img" alt="Prévia da imagem para o Instagram"${C.url ? ` src="${C.url}"` : ''}></div>
-        <div class="seg" role="group" aria-label="Estilo da imagem">${CARD_STYLES.map(x => `<button data-act="card-style" data-v="${x.id}" aria-pressed="${x.id === cur.id}">${x.label}</button>`).join('')}</div>
-        <p class="small muted">${esc(cur.hint)}</p>
+        <div class="cardprev ${cur.id !== 'cartao' ? 'clear' : ''} ${cur.id !== 'cartao' && C.cor === 'vinho' ? 'vinho' : ''}"><img id="card-img" alt="Prévia da imagem para o Instagram"${C.url ? ` src="${C.url}"` : ''}></div>
+        <div class="seg mini2" role="group" aria-label="Modelo da imagem">${CARD_MODELS.map(x => `<button data-act="card-model" data-v="${x.id}" aria-pressed="${x.id === cur.id}">${x.label}</button>`).join('')}</div>
+        ${cur.id !== 'cartao' ? `<div class="seg mini2" role="group" aria-label="Cor">${CARD_CORES.map(x => `<button data-act="card-cor" data-v="${x.id}" aria-pressed="${x.id === C.cor}">${x.label}</button>`).join('')}</div>` : ''}
+        <p class="small muted">${esc(cur.hint)}${cur.id !== 'cartao' ? (C.cor === 'vinho' ? ' Vinho fica bom em foto clara.' : ' Branco fica bom em foto escura.') : ''}</p>
         <div class="fields"><button class="btn" data-act="card-copy">${ic('copy', 'sm')} Copiar</button><button class="btn primary" data-act="card-share">${ic('share', 'sm')} Compartilhar</button></div>
         <p class="tiny muted">No story: tire ou escolha a foto, toque em Aa, segure e cole. A imagem vira um adesivo que você move e aumenta.</p>
       </div>` };
@@ -2104,7 +2167,8 @@ ${model}`;
     'shape-done': () => { shapeClose(); setTab('evolucao'); },
     'shape-share': () => shareShape(),
     'card-open': el => { const k = el.dataset.kind, d = el.dataset.date || UI.date; if (R && R.done) closeRun(); cardOpen(k, d); },
-    'card-style': el => { if (!UI.card) return; UI.card.style = el.dataset.v; S.settings.cardStyle = el.dataset.v; save(); renderSheet(); cardRender(); },
+    'card-model': el => { if (!UI.card) return; UI.card.model = el.dataset.v; S.settings.cardModel = el.dataset.v; save(); renderSheet(); cardRender(); },
+    'card-cor': el => { if (!UI.card) return; UI.card.cor = el.dataset.v; S.settings.cardCor = el.dataset.v; save(); renderSheet(); cardRender(); },
     'card-copy': () => cardCopy(),
     'card-share': () => cardShare(),
     'shape-ics': () => icsReminder(),
