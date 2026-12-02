@@ -1,5 +1,5 @@
 /* LUPA · funciona sem internet depois da primeira visita. Mude VERSAO a cada atualização do app. */
-const VERSAO = 'lupa-v7';
+const VERSAO = 'lupa-v8';
 const ARQUIVOS = ['./', 'index.html', 'styles.css', 'plano.js', 'app.js', 'lupa-256.jpg', 'lobo.png', 'manifest.webmanifest', 'nuvem.js', 'treinador.html', 'treinador.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 
 self.addEventListener('install', e => {

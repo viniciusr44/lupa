@@ -746,3 +746,12 @@ label.iconbtn, label.btn { cursor: pointer; }
 .cardprev.clear { padding: 18px 10px; background: repeating-conic-gradient(#3a3a3a 0 25%, #2a2a2a 0 50%) 0 0 / 22px 22px; }
 .cardprev.clear.vinho { background: repeating-conic-gradient(#f1ecec 0 25%, #e2dcdc 0 50%) 0 0 / 22px 22px; }
 .runner .bottom > .btn:not(.main) { min-height: 52px; border-radius: 18px; background: rgba(255,255,255,.12); color: #fff; }
+/* acréscimos na refeição */
+.extras { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.xpill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--sage-ink); background: var(--sage-tint); padding: 4px 6px 4px 10px; border-radius: 99px; min-height: 30px; }
+.xpill small { font-weight: 500; opacity: .75; }
+.xpill .ic { opacity: .6; }
+.xpick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.xpick button { display: grid; gap: 1px; text-align: left; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 14px; }
+.xpick button small { font-size: 12px; color: var(--ink-soft); }
+.xpick .tiny { grid-column: 1 / -1; margin: 2px 2px 0; }

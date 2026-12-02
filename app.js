@@ -294,6 +294,23 @@
   }
   const sum = list => list.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: a.p + m.p, c: a.c + m.c, g: a.g + m.g }), { kcal: 0, p: 0, c: 0, g: 0 });
 
+  /* acréscimos rápidos numa refeição (ex.: guacamole no pão com ovo). Porções caseiras, valores aproximados. */
+  const EXTRAS = [
+    { id: 'guaca', label: 'Guacamole', porcao: '2 colheres', kcal: 50, p: 1, c: 3, g: 4 },
+    { id: 'queijo', label: 'Queijo', porcao: '1 fatia', kcal: 60, p: 5, c: 1, g: 5 },
+    { id: 'ovo', label: 'Ovo', porcao: '1 unidade', kcal: 70, p: 6, c: 0, g: 5 },
+    { id: 'azeite', label: 'Azeite', porcao: '1 colher de sopa', kcal: 70, p: 0, c: 0, g: 8 },
+    { id: 'amendoim', label: 'Pasta de amendoim', porcao: '1 colher', kcal: 90, p: 4, c: 3, g: 8 },
+    { id: 'mel', label: 'Mel', porcao: '1 colher de chá', kcal: 20, p: 0, c: 5, g: 0 }
+  ];
+  const extraKey = (t, id) => `${t}:${id}`;
+  const extrasOf = (s, t, id) => ((day(s).extras || {})[extraKey(t, id)] || []).map(x => EXTRAS.find(e => e.id === x)).filter(Boolean);
+  function withExtras(s, t, m) {
+    const ex = extrasOf(s, t, m.id);
+    if (!ex.length) return m;
+    return ex.reduce((a, e) => ({ ...a, kcal: a.kcal + e.kcal, p: a.p + e.p, c: a.c + e.c, g: a.g + e.g }), { ...m, extras: ex });
+  }
+
   function dayStats(s) {
     const r = day(s), checks = r.checks || {};
     const ex = exercisesFor(s), run = runFor(s), type = dayType(s), meals = mealsFor(s);
@@ -302,7 +319,7 @@
     const runDone = !!checks.run;
     const tItems = ex.length + (runCounts ? 1 : 0);
     const tDone = exDone + (runCounts && runDone ? 1 : 0);
-    const eaten = meals.filter(m => checks[mealKey(type, m.id)]);
+    const eaten = meals.filter(m => checks[mealKey(type, m.id)]).map(m => withExtras(s, type, m));
     return { ex, exDone, run, runDone, tItems, tDone, tPct: tItems ? pct(tDone, tItems) : null, type, meals, mDone: eaten.length, mPct: pct(eaten.length, meals.length), eaten: sum(eaten), planned: sum(meals) };
   }
   function anyCheck(s) { return Object.values(day(s).checks || {}).some(Boolean); }
@@ -620,12 +637,16 @@
   }
   function mealCard(s, t, m) {
     const r = day(s), done = !!(r.checks || {})[mealKey(t, m.id)], mode = r.mode || 'normal', tm = (r.mealTimes || {})[m.id] || '';
+    const ex = extrasOf(s, t, m.id), open = UI.extraOpen === m.id;
+    m = withExtras(s, t, m);
     return `<article class="card meal ${done ? 'done' : ''}">
       <div class="body">
         <div class="between"><span class="when">${esc(m.time)}${tm ? ` · ${esc(tm)}` : ''}</span><span class="kcal">${fmt(m.kcal)} kcal</span></div>
         <p class="title">${esc(m.name)}</p>
         <p class="foods">${esc(m.foods)}</p>
-        <div class="actions"><span class="macros"><span class="mac p">P ${m.p} g</span><span class="mac c">C ${m.c} g</span><span class="mac g">G ${m.g} g</span></span><button class="linkbtn" data-act="open" data-sheet="swap" data-meal="${m.id}">${ic('swap', 'xs')} Trocar</button>${m.subbed ? '<span class="swapped">trocada</span>' : ''}</div>
+        <div class="actions"><span class="macros"><span class="mac p">P ${m.p} g</span><span class="mac c">C ${m.c} g</span><span class="mac g">G ${m.g} g</span></span><button class="linkbtn" data-act="open" data-sheet="swap" data-meal="${m.id}">${ic('swap', 'xs')} Trocar</button><button class="linkbtn" data-act="extra-open" data-meal="${m.id}" aria-expanded="${open}">${ic('plus', 'xs')} Extra</button>${m.subbed ? '<span class="swapped">trocada</span>' : ''}</div>
+        ${ex.length ? `<div class="extras">${ex.map((e, i) => `<button class="xpill" data-act="extra-del" data-meal="${m.id}" data-i="${i}" aria-label="Tirar ${esc(e.label.toLowerCase())}">+ ${esc(e.label.toLowerCase())} <small>${e.kcal} kcal</small>${ic('x', 'xs')}</button>`).join('')}</div>` : ''}
+        ${open ? `<div class="xpick" role="group" aria-label="Acrescentar na refeição">${EXTRAS.map(e => `<button data-act="extra-add" data-meal="${m.id}" data-x="${e.id}"><b>${esc(e.label)}</b><small>${esc(e.porcao)} · ${e.kcal} kcal</small></button>`).join('')}<p class="tiny muted">Valores aproximados de uma porção caseira. Para pôr mais uma porção, toque em Extra de novo.</p></div>` : ''}
         ${mode !== 'normal' ? `<label class="field mt8">Horário ajustado<input type="time" id="mt-${t}-${m.id}" data-field="mealTime" data-meal="${m.id}" value="${esc(tm)}"></label>` : ''}
       </div>
       <button class="check diet" role="checkbox" aria-checked="${done}" aria-label="${done ? 'Desmarcar' : 'Marcar'} ${esc(m.time)}: ${esc(m.name)}" data-act="check-meal" data-meal="${m.id}">${ic('check')}</button>
@@ -2084,6 +2105,20 @@ ${model}`;
     water: el => { const r = dayW(UI.date); r.water = (r.water || []).concat(Number(el.dataset.ml)); save(); render(); toast(`+${el.dataset.ml} ml de água`); },
     'water-undo': () => { const r = dayW(UI.date); r.water = (r.water || []).slice(0, -1); save(); render(); },
     'check-run': el => { const on = toggleCheck(el.dataset.date || UI.date, 'run'); render(); if (on) toast('Corrida marcada como feita'); },
+    'extra-open': el => { UI.extraOpen = UI.extraOpen === el.dataset.meal ? null : el.dataset.meal; render(); },
+    'extra-add': el => {
+      const t = dayType(UI.date), r = dayW(UI.date), k = extraKey(t, el.dataset.meal), e = EXTRAS.find(x => x.id === el.dataset.x);
+      if (!e) return;
+      r.extras = { ...(r.extras || {}) }; r.extras[k] = [...(r.extras[k] || []), e.id];
+      toggleCheck(UI.date, mealKey(t, el.dataset.meal), true);
+      UI.extraOpen = null; render(); toast(`+ ${e.label.toLowerCase()} na refeição`);
+    },
+    'extra-del': el => {
+      const t = dayType(UI.date), r = dayW(UI.date), k = extraKey(t, el.dataset.meal);
+      r.extras = { ...(r.extras || {}) }; const l = [...(r.extras[k] || [])]; l.splice(Number(el.dataset.i), 1);
+      if (l.length) r.extras[k] = l; else delete r.extras[k];
+      save(); render();
+    },
     'check-meal': el => { const on = toggleCheck(UI.date, mealKey(dayType(UI.date), el.dataset.meal)); render(); if (on) toast('Refeição marcada'); },
     'check-ex': el => {
       const id = el.dataset.id, ex = exercisesFor(UI.date).find(e => e.id === id);
